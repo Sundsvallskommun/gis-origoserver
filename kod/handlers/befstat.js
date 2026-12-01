@@ -26,6 +26,16 @@ const befStat = async (req, res) => {
     interval = parsedUrl.query.interval;
   }
 
+  // NYKO codes and years are digits only. Anything else is rejected here, because both values are
+  // put into SQL statements and into the HTML page.
+  if (!/^\d{1,6}$/.test(nyko) || !/^\d{4}$/.test(year)) {
+    emptyResponse(res, '', 'NYKO eller år saknas eller är ogiltigt!');
+    return;
+  }
+  if (interval !== '5ar') {
+    interval = 'skola';
+  }
+
   if (nyko !== '' && year !== '') {
     var config = {
         server: configOptions.db_server,
@@ -156,6 +166,7 @@ const befStat = async (req, res) => {
 module.exports = befStat;
 
 function emptyResponse(res, nyko, message) {
+  nyko = chart.escapeXml(nyko);
   res.send(`<!DOCTYPE html>
    <html lang="sv">
    <head>
@@ -258,6 +269,7 @@ function createCharts(nyko, men, women, ageInterval, res) {
 }
 
 function createHtml(nyko, women, men, chartSex, barAgeInterval) {
+  nyko = chart.escapeXml(nyko);
   const html = `<!DOCTYPE html>
 <html lang="sv">
 <head>

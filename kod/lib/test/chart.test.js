@@ -56,6 +56,6 @@ test('labels and names are escaped', async () => {
     { labels: ['<script>'], series: [{ name: '"x"&', value: [1] }] }
   );
   await parse(markup);
-  assert.doesNotMatch(markup, /<script>|<b>/);
+  assert.doesNotMatch(markup, /<script>|<b>/i);
   assert.match(markup, /&lt;script&gt;/);
 });

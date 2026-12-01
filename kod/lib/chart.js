@@ -268,4 +268,4 @@ function pie(options, data) {
   return wrap('pie', width, height, `${slices.join('')}<g>${texts.join('')}</g>`, series);
 }
 
-module.exports = { line, bar, pie };
+module.exports = { line, bar, pie, escapeXml };
