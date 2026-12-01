@@ -1,11 +1,14 @@
 const conf = require('../conf/config');
 const axios = require('axios').default;
 const describeAxiosError = require('../lib/describeaxioserror');
-const co = require('co');
-const generate = require('node-chartist');
+const chart = require('../lib/chart');
 const url = require('url');
 
 var proxyUrl = 'iotTemp';
+
+// Swedish format and Swedish time. The container runs in UTC, so the time zone must be given.
+const timeFormat = new Intl.DateTimeFormat('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
+const dateTimeFormat = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Stockholm' });
 
 async function getTempSensors(url, apikey) {
   var sensors = [];
@@ -63,21 +66,20 @@ function seriesName(id) {
   return String(id).replace(/[^\w:.-]/g, '_');
 }
 
-async function createChart(sensorData) {
+function createChart(sensorData) {
   const options = {
     width: 1200,
     height: 200,
     axisX: { title: 'Tid' },
     axisY: { title: 'Temp' }
   };
-  const returnPromises = [];
   const labels = [];
   const values = [];
 
   sensorData.values.forEach((value, i) => {
     let hourMinutes = '';
     if (!Number.isNaN(Date.parse(value.when))) {
-      hourMinutes = new Intl.DateTimeFormat('locale', { hour: 'numeric', minute: 'numeric' }).format(Date.parse(value.when));
+      hourMinutes = timeFormat.format(Date.parse(value.when));
     }
     // Add labels for every fifth value so that the labels don't cover each other
     if (i % 4 == 0) {
@@ -87,15 +89,12 @@ async function createChart(sensorData) {
     }
     values.push(value.value);
   });
-  const line = generate('line', options, {
+  return chart.line(options, {
     labels: labels,
     series: [
       {name: seriesName(sensorData.id), value: values}
     ]
   });
-  returnPromises.push(line);
-
-  return returnPromises;
 }
 
 // Do the request in proper order
@@ -121,22 +120,17 @@ const iotTemp = async (req, res) => {
       }
       const temperature = await getTemp(id, url_temp_sensor, apikey);
       // Create line chart of temperature the last 24 hours for sensor
-      const charts = await createChart(temperature);
-      Promise.all(charts).then(function(values) {
-        // Make a Geojson for the sensors and add temperatures and charts
-        res.send(createHtml(id, sensors, temperature, values, configOptions));
-      });
+      const lineChart = createChart(temperature);
+      res.send(createHtml(id, sensors, temperature, lineChart, configOptions));
     } else {
       // Get all sensors from api.sundsvall.se
       const sensors = await getTempSensors(url_sensors, apikey);
       // Get the temperatures from the sensors from api.sundsvall.se
       const temperatures = await getTemps(sensors, url_temp_sensor, apikey);
       // Create line chart of temperatures the last 24 hours
-      const charts = await createCharts(temperatures);
-      Promise.all(charts).then(function(values) {
-        // Make a Geojson for the sensors and add temperatures and charts
-        res.send(createGeojson(sensors, temperatures, values, configOptions));
-      });
+      const charts = createCharts(temperatures);
+      // Make a Geojson for the sensors and add temperatures and charts
+      res.send(createGeojson(sensors, temperatures, charts, configOptions));
     }
   } else {
     res.send({});
@@ -146,16 +140,14 @@ const iotTemp = async (req, res) => {
 // Export the module
 module.exports = iotTemp;
 
-async function createCharts(temperatures) {
+function createCharts(temperatures) {
   const options = {
     width: 1200,
     height: 200,
     axisX: { title: 'Tid' },
     axisY: { title: 'Temp' }
   };
-  const returnPromises = [];
-
-  temperatures.forEach((temperature) => {
+  return temperatures.map((temperature) => {
     const labels = [];
     const values = [];
 
@@ -163,7 +155,7 @@ async function createCharts(temperatures) {
       let hourMinutes = '';
       let lastLabel = '';
       if (!Number.isNaN(Date.parse(value.when))) {
-        hourMinutes = new Intl.DateTimeFormat('locale', { hour: 'numeric', minute: 'numeric' }).format(Date.parse(value.when));
+        hourMinutes = timeFormat.format(Date.parse(value.when));
       }
       // Add labels for every fifth value so that the labels don't cover each other
       if (i % 4 == 0) {
@@ -173,16 +165,13 @@ async function createCharts(temperatures) {
       }
       values.push(value.value);
     });
-    const line = generate('line', options, {
+    return chart.line(options, {
       labels: labels,
       series: [
         {name: seriesName(temperature.id), value: values}
       ]
     });
-    returnPromises.push(line);
   });
-
-  return returnPromises;
 }
 
 function createGeojson(sensors, temperatures, charts, configOptions) {
@@ -241,8 +230,8 @@ function escapeHtml(value) {
 }
 
 function createHtml(sensorId, sensors, temperature, chart, configOptions) {
-  const firstTime = new Intl.DateTimeFormat('locale', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).format(Date.parse(temperature.values[0].when));
-  const lastTime = new Intl.DateTimeFormat('locale', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).format(Date.parse(temperature.values[temperature.values.length - 1].when));
+  const firstTime = dateTimeFormat.format(Date.parse(temperature.values[0].when));
+  const lastTime = dateTimeFormat.format(Date.parse(temperature.values[temperature.values.length - 1].when));
   let coordinates = [];
   const lastTemp = temperature.values[temperature.values.length - 1].value;
   sensors.forEach((sensor) => {

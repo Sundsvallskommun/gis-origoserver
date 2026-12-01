@@ -1,7 +1,6 @@
 const conf = require('../conf/config');
 const axios = require('axios').default;
-const co = require('co');
-const generate = require('node-chartist');
+const chart = require('../lib/chart');
 const sql = require('mssql');
 const url = require('url');
 var Connection = require('tedious').Connection;
@@ -195,68 +194,67 @@ function emptyResponse(res, nyko, message) {
 
 function createCharts(nyko, men, women, ageInterval, res) {
   ageIntervalJson = JSON.parse(ageInterval);
-  co(function * () {
-    const optionsPie = { width: 400, height: 200, legend: true };
+  const optionsPie = { width: 400, height: 200, legend: true };
 
-    const pieSex = yield generate('pie', optionsPie, {
-      series: [
-      {value: women },
-      {value: men }
-    ]
-    });
+  const pieSex = chart.pie(optionsPie, {
+    series: [
+    {value: women },
+    {value: men }
+  ]
+  });
 
-    let lblAgeInt = [];
-    let lblAgeIntValue = [];
-    ageIntervalJson.forEach((item) => {
-      lblAgeInt.push(item.AldersIntervall)
-      lblAgeIntValue.push(item.Antal)
-    });
-    const optionsBar = { width: 1000, height: 500, axisX: {
-    // The offset of the chart drawing area to the border of the container
-    offset: 30,
-    // Position where labels are placed. Can be set to `start` or `end` where `start` is equivalent to left or top on vertical axis and `end` is equivalent to right or bottom on horizontal axis.
-    position: 'end',
-    // Allows you to correct label positioning on this axis by positive or negative x and y offset.
-    labelOffset: {
-      x: 0,
-      y: 0
-    },
-    // If labels should be shown or not
-    showLabel: true,
-    // If the axis grid should be drawn or not
-    showGrid: true,
-    // This value specifies the minimum width in pixel of the scale steps
-    scaleMinSpace: 30,
-    // Use only integer values (whole numbers) for the scale steps
-    onlyInteger: false
+  let lblAgeInt = [];
+  let lblAgeIntValue = [];
+  ageIntervalJson.forEach((item) => {
+    // The column is named after the interval chosen in the query (FOR JSON AUTO).
+    lblAgeInt.push(item.AldersIntervallSkola !== undefined ? item.AldersIntervallSkola : item.AldersIntervall5Ar)
+    lblAgeIntValue.push(item.Antal)
+  });
+  const optionsBar = { width: 1000, height: 500, axisX: {
+  // The offset of the chart drawing area to the border of the container
+  offset: 30,
+  // Position where labels are placed. Can be set to `start` or `end` where `start` is equivalent to left or top on vertical axis and `end` is equivalent to right or bottom on horizontal axis.
+  position: 'end',
+  // Allows you to correct label positioning on this axis by positive or negative x and y offset.
+  labelOffset: {
+    x: 0,
+    y: 0
+  },
+  // If labels should be shown or not
+  showLabel: true,
+  // If the axis grid should be drawn or not
+  showGrid: true,
+  // This value specifies the minimum width in pixel of the scale steps
+  scaleMinSpace: 30,
+  // Use only integer values (whole numbers) for the scale steps
+  onlyInteger: false
   }, axisY: {
-    // The offset of the chart drawing area to the border of the container
-    offset: 40,
-    // Position where labels are placed. Can be set to `start` or `end` where `start` is equivalent to left or top on vertical axis and `end` is equivalent to right or bottom on horizontal axis.
-    position: 'start',
-    // Allows you to correct label positioning on this axis by positive or negative x and y offset.
-    labelOffset: {
-      x: 0,
-      y: 0
-    },
-    // If labels should be shown or not
-    showLabel: true,
-    // If the axis grid should be drawn or not
-    showGrid: true,
-    // This value specifies the minimum height in pixel of the scale steps
-    scaleMinSpace: 20,
-    // Use only integer values (whole numbers) for the scale steps
-    onlyInteger: false
+  // The offset of the chart drawing area to the border of the container
+  offset: 40,
+  // Position where labels are placed. Can be set to `start` or `end` where `start` is equivalent to left or top on vertical axis and `end` is equivalent to right or bottom on horizontal axis.
+  position: 'start',
+  // Allows you to correct label positioning on this axis by positive or negative x and y offset.
+  labelOffset: {
+    x: 0,
+    y: 0
+  },
+  // If labels should be shown or not
+  showLabel: true,
+  // If the axis grid should be drawn or not
+  showGrid: true,
+  // This value specifies the minimum height in pixel of the scale steps
+  scaleMinSpace: 20,
+  // Use only integer values (whole numbers) for the scale steps
+  onlyInteger: false
   }};
-    const data = {
-      labels: lblAgeInt,
-      series: [
-        lblAgeIntValue
-      ]
-    };
-    const barAgeInterval = yield generate('bar', optionsBar, data);
-    res.send(createHtml(nyko, women, men, pieSex, barAgeInterval));
-  })
+  const data = {
+    labels: lblAgeInt,
+    series: [
+      lblAgeIntValue
+    ]
+  };
+  const barAgeInterval = chart.bar(optionsBar, data);
+  res.send(createHtml(nyko, women, men, pieSex, barAgeInterval));
 }
 
 function createHtml(nyko, women, men, chartSex, barAgeInterval) {
