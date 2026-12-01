@@ -14,6 +14,7 @@
     "test:auth": "node --test handlers/auth/test/*.test.js",
     "test:dialogkarta": "node --test handlers/dialogkarta/test/*.test.js",
     "test:lmsearchplacename": "node --test handlers/test/lmsearchplacename.test.js",
+    "test:chart": "node --test lib/test/chart.test.js",
     "test:overpass": "node --test lib/test/osmtogeojson.test.js handlers/test/overpass.test.js"
   },
   "dependencies": {
@@ -38,7 +39,6 @@
     "http-proxy": "^1.18.1",
     "iconv-lite": "^0.7.2",
     "multer": "^2.1.1",
-    "node-chartist": "^1.0.5",
     "node-fetch": "^3.3.2",
     "node-gyp": "^12.3.0",
     "nodemailer": "^10.6.1",
