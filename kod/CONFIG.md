@@ -132,6 +132,18 @@ Acts as a attachment server for files from Nationella geodataplattformen (NGP). 
 
     	query - A string with JSON to specify the query on which a detailed plan is searched for and specify where to inject identifier in the query between two $ characters, f.e. '{"feature.typ": {"eq": "detaljplan"}, "detaljplan.beteckning": {"eq": "$planid$"}, "detaljplan.status": {"in": ["laga kraft"]}}'.
 
+- MapState - stores the map state for Origo's sharemap with storeMethod 'saveStateToServer', at /mapstate. POST /mapstate saves a map state and answers with its id, GET /mapstate/<id> returns it. Saving is open to everyone, so only map states with Origo's shape are accepted (routes/mapstateschema.js): layers, center, zoom, legend, feature, pin, map and controls.draw/controls.measure, plus keys that plugins add. Anything else gets 400. What is read back is always sent as JSON.
+
+    	storagePath - the directory for the saved map states.
+
+    	extraKeys - top-level keys that plugins add to the map state with addParamsToGetMapState. Default ['origofilteretuna'].
+
+    	maxSize - the largest map state in bytes. Default 102400 (100 kB); the server's JSON parser also limits requests to 100 kB. A larger map state gets 413.
+
+    	saveLimit - how often an IP address may save, { max, windowMinutes }. Default { max: 30, windowMinutes: 15 }. Above that the answer is 429. Opening map states isn't limited.
+
+    	maxAgeDays - removes map states that haven't been opened in this many days, checked once a day. Opening a map state counts as new. Default 0 (never removed).
+
 - Attachment - stores attachments for features in layers as files, at /origoserver/attachment/. Only enabled when attachment exists in config.js.
 
     	filepath - the directory for the files. They are stored as <filepath>/<layer>/<object>/<group>/<file name>.
