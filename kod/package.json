@@ -14,6 +14,7 @@
     "test:auth": "node --test handlers/auth/test/*.test.js",
     "test:dialogkarta": "node --test handlers/dialogkarta/test/*.test.js",
     "test:lmsearchplacename": "node --test handlers/test/lmsearchplacename.test.js",
+    "test:mapstate": "node --test routes/test/mapstate.test.js",
     "test:overpass": "node --test lib/test/osmtogeojson.test.js handlers/test/overpass.test.js"
   },
   "dependencies": {
