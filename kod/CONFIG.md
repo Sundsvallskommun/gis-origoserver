@@ -160,6 +160,10 @@ Acts as a attachment server for files from Nationella geodataplattformen (NGP). 
 
     	inlineExtensions - the file extensions that open in the browser. Everything else is sent as a download, and all files are sent with nosniff and a sandbox Content-Security-Policy. Default jpg, jpeg, png, gif, webp, bmp. Don't add svg or html, since they can run scripts.
 
+    	layers - the layers that may have attachments, e.g. ['PARK_Tradinventering_punkt']. Uploading and deleting in other layers gets 404, so the service can't be used to store other files. Without layers the names in groups are used; with neither, every layer is allowed and a warning is logged at startup.
+
+    	uploadLimit - without require_login: how many files an IP address may upload, { max, windowMinutes }. Default { max: 100, windowMinutes: 15 }. Above that the answer is 429.
+
 - MatomoDashboard - serves the statistics page from [origo-matomo-plugin](https://gitlab.sundsvall.se/gis/origo-matomo-plugin) at /origoserver/matomo/
 
 Build the page with `npm run build:dashboard` in origo-matomo-plugin and copy the contents of build/dashboard to the folder given in dir. The server forwards the page's requests to the Matomo Reporting API with the token below, so users don't need a token of their own. Only the API methods the page uses are forwarded. Create a Matomo user with view access only to the maps and use that user's token.

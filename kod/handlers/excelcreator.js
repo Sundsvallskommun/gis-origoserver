@@ -1,58 +1,63 @@
+// Excel-export för Origos söklista och infofönster (exportUrl). Tar emot { lagernamn: [objekt, ...] }
+// och svarar med en xlsx-fil med en rubrikrad och en rad per objekt för varje lager.
+//
+// Filen skapas i minnet och skickas direkt. Förut skrevs den till public/temp.xlsx, som alla kunde
+// hämta på /temp.xlsx och där samtidiga exporter kunde få varandras data.
 var express = require('express');
+var fs = require('fs');
+var path = require('path');
 var router = express.Router();
 var excel = require('exceljs');
 var cors = require('cors')
 
 router.use(cors());
 
+// Den senaste exporten från den gamla versionen ligger kvar öppen för alla på /temp.xlsx.
+for (const file of new Set([path.join(__dirname, '../public/temp.xlsx'), path.resolve('public/temp.xlsx')])) {
+  fs.rm(file, { force: true }, (err) => { if (err) console.log('excelcreator: kunde inte ta bort ' + file + ': ' + err.message); });
+}
+
 router.post('/', postHandler);
 
-function postHandler(req, res) {
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-  var workbook = new excel.Workbook(); //creating workbook
-  var sheet = workbook.addWorksheet('MySheet'); //creating worksheet
+// Cellvärden: tal, text och sant/falskt som de är, annat som text.
+function cell(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value;
+  return JSON.stringify(value);
+}
 
-  var objArray = req.body;
+async function postHandler(req, res, next) {
+  const layers = req.body;
+  if (!isObject(layers) || !Object.values(layers).every((rows) => Array.isArray(rows) && rows.every(isObject))) {
+    return res.status(400).json({ error: 'Skicka { lagernamn: [objekt, ...] } som JSON' });
+  }
 
-  Object.entries(objArray).forEach(entry => {
-    sheet.addRow([entry[0]]);
-    sheet.addRow(Object.keys(entry[1][0]));
+  try {
+    const workbook = new excel.Workbook();
+    const sheet = workbook.addWorksheet('MySheet');
 
-    entry[1].forEach(function (item) {
-      sheet.addRow(Object.values(item));
+    Object.entries(layers).forEach(([layerName, rows]) => {
+      sheet.addRow([layerName]);
+      // Alla objekts egenskaper, i den ordning de först förekommer, så att kolumnerna stämmer även
+      // om objekten har olika egenskaper.
+      const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+      sheet.addRow(columns);
+      rows.forEach((row) => sheet.addRow(columns.map((column) => cell(row[column]))));
+      sheet.addRow(); // add an empty row between each layer
     });
 
-    sheet.addRow(); // add an empty row between each layer
-  });
-
-  var options = {
-    dotfiles: 'deny',
-    headers: {
-      'x-timestamp': Date.now(),
-      'x-sent': true
-    }
-  };
-
-  var fileName = './public/temp.xlsx';
-
-  workbook.xlsx.writeFile(fileName)
-    .then(function () {
-      console.log("file is written");
-      res.setHeader('content-type', 'application/vnd.ms-excel');
-      res.statusMessage = "Custom Status Message";
-      res.customName = "File Name";
-      res.download(fileName, 'ExportedFeatures.xlsx', options, function (err) {
-        if (err) {
-          console.log('Error sending file: ', err);
-        } else {
-          console.log('Sent: ', fileName);
-        }
-      });
-    })
-    .catch(function (err) {
-      console.log("Error writing file.");
-      console.log(err);
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': 'attachment; filename="ExportedFeatures.xlsx"',
+      'Cache-Control': 'no-store'
     });
+    return res.send(Buffer.from(buffer));
+  } catch (err) {
+    return next(err);
+  }
 }
 
 module.exports = router;
