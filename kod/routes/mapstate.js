@@ -170,9 +170,15 @@ function sendJson(res, value) {
     res.set('X-Content-Type-Options', 'nosniff').type('json').send(JSON.stringify(value));
 }
 
+// The id is checked by requireValidId, but the line breaks are stripped anyway so that nothing from
+// the request can add lines of its own to the log.
+function logSafe(value) {
+    return String(value).replace(/[\r\n]/g, '');
+}
+
 function sendReadError(res, mapstateId, err) {
     if (err.code === 'ENOENT') return res.status(404).send('Mapstate not found');
-    console.log('mapstate ' + mapstateId + ': ' + err.message);
+    console.log('mapstate %s: %s', logSafe(mapstateId), logSafe(err.message));
     return res.status(500).send('Could not read mapstate');
 }
 
@@ -243,7 +249,7 @@ function createMapstateRouter(options = getOptions()) {
         const mapstateId = req.params["mapstateId"];
         readMapstate(mapstateId, function (err, json) {
             if (err) return sendReadError(res, mapstateId, err);
-            console.log('mapstate file : ' + mapstateId + ' was read successfully.');
+            console.log('mapstate file : %s was read successfully.', logSafe(mapstateId));
             // A mapstate without drawn features has none.
             return sendJson(res, json?.controls?.draw?.features ?? []);
         });
@@ -253,7 +259,7 @@ function createMapstateRouter(options = getOptions()) {
         const mapstateId = req.params["mapstateId"];
         readMapstate(mapstateId, function (err, json) {
             if (err) return sendReadError(res, mapstateId, err);
-            console.log('mapstate file : ' + mapstateId + ' was read successfully.');
+            console.log('mapstate file : %s was read successfully.', logSafe(mapstateId));
             return sendJson(res, json);
         }, { touch: true });
     });
