@@ -7,3 +7,6 @@ node_modules
 
 # Områdesfilen till precheck, känslig och monteras i containern
 /fjv_buffer20.json
+
+# Bilagor vid lokal körning (attachment.filepath "./attachment/")
+/attachment/
