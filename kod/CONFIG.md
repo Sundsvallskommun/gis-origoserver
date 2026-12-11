@@ -295,3 +295,7 @@ Create the tables with sql/lists/schema.sql. sql/lists/tradinventering.sql adds 
 - Precheck - checks whether a point is within the area for a service, at /origoserver/api/v1/precheck?northing=&easting=&category=DISTRICT_HEATING&srid=
 
 Reads the area (GeoJSON polygons in EPSG:3006) from the file in the environment variable PRECHECK_AREA_FILE, default fjv_buffer20.json in the server root. The file holds sensitive information and is not in the repo or the image; mount it into the container, f.e. a folder at /precheck and PRECHECK_AREA_FILE=/precheck/fjv_buffer20.json. Without a readable file the precheck answers 503. The file is read on every request, so it can be replaced without a restart.
+
+- Zoning - checks whether an estate is within a detailed plan, at /origoserver/api/v1/zoning?estate=
+
+Asks the FME workspace KollaDetaljplan.fmw. Not set in config.js but with the environment variable FME_ZONING_TOKEN, the token for the workspace. Without it the check is turned off and answers 503 without calling FME.
