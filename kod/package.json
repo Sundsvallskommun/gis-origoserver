@@ -14,9 +14,11 @@
     "test:auth": "node --test handlers/auth/test/*.test.js",
     "test:dialogkarta": "node --test handlers/dialogkarta/test/*.test.js",
     "test:lmsearchplacename": "node --test handlers/test/lmsearchplacename.test.js",
+    "test:lists": "node --test handlers/lists/test/*.test.js",
     "test:chart": "node --test lib/test/chart.test.js",
     "test:excelcreator": "node --test handlers/test/excelcreator.test.js",
     "test:mapstate": "node --test routes/test/mapstate.test.js",
+    "test:openapi30": "node --test lib/test/openapi30.test.js",
     "test:overpass": "node --test lib/test/osmtogeojson.test.js handlers/test/overpass.test.js"
   },
   "dependencies": {

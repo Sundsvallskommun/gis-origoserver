@@ -68,8 +68,16 @@ const isDialogkarta = (req) => {
   const p = req.path.toLowerCase();
   return p === DIALOGKARTA_PATH || p.startsWith(`${DIALOGKARTA_PATH}/`);
 };
+// Värdelistorna tolkar också själva, eftersom en lista kan vara större än 100 kB.
+const LISTS_PATH = '/origoserver/api/v1/lists';
+const isLists = (req) => {
+  const p = req.path.toLowerCase();
+  return p === LISTS_PATH || p.startsWith(`${LISTS_PATH}/`);
+};
 const jsonParser = bodyParser.json();
-app.use((req, res, next) => (conf['dialogkarta'] && isDialogkarta(req) ? next() : jsonParser(req, res, next)));
+app.use((req, res, next) => ((conf['dialogkarta'] && isDialogkarta(req)) || (conf['lists'] && isLists(req))
+  ? next()
+  : jsonParser(req, res, next)));
 
 if (conf['cors']) {
   var configOptions = Object.assign({}, conf['cors']);
@@ -104,6 +112,13 @@ if (conf['reportIssues']) {
 // Medborgardialoger (Dialogkarta-pluginet). Beskrivs av OpenAPI 3.2 på .../dialogs/openapi.json.
 if (conf['dialogkarta']) {
   app.use(DIALOGKARTA_PATH, require('./handlers/dialogkarta')(conf['dialogkarta']));
+}
+
+// Värdelistor, t.ex. till searchList i Origos redigering, och sidan där de hanteras.
+if (conf['lists']) {
+  const lists = require('./handlers/lists')(conf['lists']);
+  app.use(LISTS_PATH, lists.api);
+  app.use('/origoserver/listor', lists.ui);
 }
 
 openapi.initialize({
