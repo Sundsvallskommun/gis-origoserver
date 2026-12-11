@@ -41,7 +41,7 @@ The tests use Node's built-in test runner (`node --test`), so no extra test pack
 
 - test:auth - `requireAdGroupMember` (`handlers/auth`) with one or more AD groups, the cached group list when AD fails, and where the user comes from. Also that `openidIssuer` drops the cached OpenID client after network errors, so the next request does discovery again.
 
-- test:dialogkarta - how dialogkarta is wired into origoserver (config, storage, login and user). The dialog API itself is tested in the dialog-karta repository.
+- test:dialogkarta - how dialogkarta is wired into origoserver (config, storage, login and user) and the documentation page at `/docs`. The dialog API itself is tested in the dialog-karta repository.
 
 - test:lmsearchplacename - the place name search (`handlers/lmsearchplacename.js`) against a fake Ortnamn Direkt on localhost: the free text search followed by the lookup by id, the criteria search when language or name type is given, several municipalities, and failing calls at Lantmäteriet.
 

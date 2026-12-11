@@ -110,7 +110,15 @@ if (conf['reportIssues']) {
 }
 
 // Medborgardialoger (Dialogkarta-pluginet). Beskrivs av OpenAPI 3.2 på .../dialogs/openapi.json.
+// För verktyg som bara läser OpenAPI 3.0 (t.ex. WSO2 API Manager) finns en omgjord kopia på
+// .../dialogs/openapi-3.0.json. Den läggs till här och inte i handlers/dialogkarta, som hålls i
+// synk med dialog-karta-repot.
 if (conf['dialogkarta']) {
+  const { toOpenApi30 } = require('./lib/openapi30');
+  const dialogsDoc30 = toOpenApi30(require('./handlers/dialogkarta/openapi'));
+  app.get(`${DIALOGKARTA_PATH}/openapi-3.0.json`, (req, res) => {
+    res.json({ ...dialogsDoc30, servers: [{ url: DIALOGKARTA_PATH }] });
+  });
   app.use(DIALOGKARTA_PATH, require('./handlers/dialogkarta')(conf['dialogkarta']));
 }
 

@@ -2,7 +2,9 @@
 // /origoserver/api/v1/dialogs i app.js. Beskrivs av OpenAPI 3.2-dokumentet i openapi.js, som
 // också styr routing och validering (se router.js), och serveras på .../dialogs/openapi.json.
 //
-// router.js, openapi.js, openapi-validator.js och stores/ kommer från dialog-karta (server/).
+// Dokumentationssidan (Scalar) finns på .../dialogs/docs, se docs.js.
+//
+// router.js, openapi.js, openapi-validator.js, docs.js och stores/ kommer från dialog-karta (server/).
 // Ändra där först och kopiera hit, så att de inte glider isär.
 
 const path = require('path');
@@ -46,11 +48,28 @@ module.exports = function dialogkarta(dialogConf, {
       adUser: dialogConf.ad_user,
     });
 
+  // Dialogs whose unpublish date has passed are only shown to those who may change dialogs. The
+  // same check as for writing, but a refusal just means "no" instead of an error response.
+  // Without an Authorization header there is no one to check, so AD isn't asked.
+  const canSeeUnpublished = dialogConf.require_login === false
+    ? () => true
+    : (req) => {
+      if (!req.get('Authorization')) return false;
+      return new Promise((resolve) => {
+        const refused = {
+          status: () => refused, set: () => refused, json: () => resolve(false), send: () => resolve(false), end: () => resolve(false)
+        };
+        Promise.resolve(requireWrite(req, refused, () => resolve(true))).catch(() => resolve(false));
+      });
+    };
+
   return createDialogRouter({
     store: createStore(dialogConf),
     requireWrite,
+    canSeeUnpublished,
     getUser: (req) => req.user?.username,
     maxAttachmentSize: (dialogConf.max_attachment_mb || 25) * MB,
     validateResponses: dialogConf.validate_responses || false,
+    docs: dialogConf.docs !== false,
   });
 };

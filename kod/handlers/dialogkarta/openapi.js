@@ -42,12 +42,29 @@ const dialogProperties = (forRequest) => {
         type: 'string', minLength: 1, maxLength: 300, pattern: '\\S', description: 'Namn på dialogen.'
       },
       area: { type: ['string', 'null'], maxLength: 300, description: 'Område/plats.' },
-      method: {
-        type: ['string', 'null'],
-        maxLength: 50,
-        description: 'Metod. Pluginets koder: map, workshop, survey, meeting, walk, onsite, digital, other.',
-        examples: ['map']
+      locationType: {
+        enum: ['place', 'municipality', 'none', null],
+        default: 'place',
+        description: 'Geografisk koppling: place (plats i kartan, har geometri), municipality (hela kommunen) eller none '
+          + '(ingen särskild plats, t.ex. en viss grupp). municipality och none ritas inte i kartan. Saknas den gäller place.'
       },
+      method: forRequest
+        ? {
+          oneOf: [
+            { type: 'array', items: { type: 'string', maxLength: 50 }, maxItems: 50 },
+            { type: ['string', 'null'], maxLength: 50 }
+          ],
+          description: 'Metoder, en lista med koder. Pluginets koder: survey, workshop, onsite, panel, focusGroup, digital, existing, other (äldre: map, meeting, walk). '
+            + 'Till other hör fritexten i methodOther. En ensam kod eller null tas också emot och sparas som en lista.',
+          examples: [['survey', 'workshop']]
+        }
+        : {
+          type: 'array',
+          items: { type: 'string', maxLength: 50 },
+          description: 'Metoder, en lista med koder. Pluginets koder: survey, workshop, onsite, panel, focusGroup, digital, existing, other (äldre: map, meeting, walk).',
+          examples: [['survey', 'workshop']]
+        },
+      methodOther: { type: ['string', 'null'], maxLength: 300, description: 'Fritext till metoden other (Annat).' },
       status: { enum: ['planned', 'ongoing', 'completed'], default: 'planned' },
       startDate: {
         type: ['string', 'null'], pattern: DATE_OR_EMPTY, description: 'ÅÅÅÅ-MM-DD eller tom.'
@@ -56,7 +73,33 @@ const dialogProperties = (forRequest) => {
         type: ['string', 'null'], pattern: DATE_OR_EMPTY, description: 'ÅÅÅÅ-MM-DD eller tom.'
       },
       organizer: { type: ['string', 'null'], maxLength: 300, description: 'Ansvarig förvaltning/enhet.' },
-      targetGroup: { type: ['string', 'null'], maxLength: 300, description: 'Målgrupp.' },
+      targetGroup: forRequest
+        ? {
+          oneOf: [
+            { type: 'array', items: { type: 'string', maxLength: 50 }, maxItems: 50 },
+            { type: ['string', 'null'], maxLength: 300 }
+          ],
+          description: 'Målgrupper, en lista med koder. Pluginets koder: all, kids, youth, adults, elderly, women, men, otherGender, associations, business, other (äldre: children, foreignBorn, working, employees). '
+            + 'Till other hör fritexten i targetGroupOther. En sträng tas också emot som fritext och sparas som other.',
+          examples: [['elderly', 'other']]
+        }
+        : {
+          type: 'array',
+          items: { type: 'string', maxLength: 50 },
+          description: 'Målgrupper, en lista med koder. Pluginets koder: all, kids, youth, adults, elderly, women, men, otherGender, associations, business, other (äldre: children, foreignBorn, working, employees).',
+          examples: [['elderly', 'other']]
+        },
+      targetGroupOther: { type: ['string', 'null'], maxLength: 300, description: 'Fritext till målgruppen other (Annat).' },
+      communication: {
+        type: forRequest ? ['array', 'null'] : 'array',
+        items: { type: 'string', maxLength: 50 },
+        maxItems: 50,
+        description: 'Hur målgruppen fick eller ska få information om dialogen, en lista med koder. Pluginets koder: website, social, press, mailing, '
+          + 'posters, partners, events, staff, other (äldre: beforeDialog). '
+          + 'Till other hör fritexten i communicationOther.',
+        examples: [['press', 'other']]
+      },
+      communicationOther: { type: ['string', 'null'], maxLength: 300, description: 'Fritext till kommunikationen other (Annat).' },
       participants: { type: ['integer', 'null'], minimum: 0, description: 'Antal deltagare/svar.' },
       description: { type: ['string', 'null'], maxLength: 20000 },
       dialogUrl: {
@@ -65,6 +108,22 @@ const dialogProperties = (forRequest) => {
       result: { type: ['string', 'null'], maxLength: 50000, description: 'Sammanfattning av resultatet.' },
       resultUrl: {
         type: ['string', 'null'], maxLength: 2000, pattern: '^(https?://\\S+)?$', description: 'Länk till resultatrapport.'
+      },
+      resultReporting: {
+        type: forRequest ? ['array', 'null'] : 'array',
+        items: { type: 'string', maxLength: 50 },
+        maxItems: 50,
+        description: 'Hur resultatet har eller ska återkopplas, en lista med koder. Pluginets koder: website, council, report, social, '
+          + 'mailing, meeting, press, other (äldre: conversation, registry). Till other hör fritexten i resultReportingOther.',
+        examples: [['website', 'meeting']]
+      },
+      resultReportingOther: { type: ['string', 'null'], maxLength: 300, description: 'Fritext till redovisningen other (Annat).' },
+      unpublishDate: {
+        type: ['string', 'null'],
+        pattern: DATE_OR_EMPTY,
+        description: 'ÅÅÅÅ-MM-DD. Från och med det här datumet visas dialogen bara för den som får se avpublicerade '
+          + 'dialoger (t.ex. inloggade redaktörer), men den finns kvar för arkivet. Saknas den sätter servern '
+          + 'fem år efter att dialogen skapades; vid ändring behålls det sparade datumet.'
       },
       archived: { type: 'boolean', default: false, description: 'Avslutad och arkiverad.' },
       archivedAt: {
@@ -154,7 +213,11 @@ module.exports = {
         summary: 'Lista alla dialoger',
         security: [],
         responses: {
-          200: { summary: 'Dialogerna', description: 'Alla dialoger, även arkiverade.', content: geojson(ref('DialogCollection')) },
+          200: {
+            summary: 'Dialogerna',
+            description: 'Alla dialoger, även arkiverade. Avpublicerade (`unpublishDate` har passerats) bara för den som får se dem.',
+            content: geojson(ref('DialogCollection'))
+          },
           500: response('ServerError')
         }
       },
@@ -189,6 +252,7 @@ module.exports = {
         tags: ['dialogs'],
         operationId: 'getDialog',
         summary: 'Hämta en dialog',
+        description: 'En avpublicerad dialog ger 404 för den som inte får se avpublicerade dialoger.',
         security: [],
         responses: {
           200: { summary: 'Dialogen', description: 'Dialogen.', content: geojson(ref('Dialog')) },
@@ -265,6 +329,7 @@ module.exports = {
         tags: ['attachments'],
         operationId: 'getAttachment',
         summary: 'Ladda ner en bilaga',
+        description: 'Bilagor till en avpublicerad dialog ger 404 för den som inte får se avpublicerade dialoger.',
         security: [],
         responses: {
           200: {

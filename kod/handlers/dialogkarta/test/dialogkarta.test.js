@@ -12,12 +12,12 @@ const dialogkarta = require('..');
 let server;
 let base;
 let dataDir;
-const adGroups = [];
+const adOptions = [];
 
 // Som requireAdGroupMember: "Bearer anna" är inloggad och med i gruppen, "Bearer bo" är
 // inloggad men inte med, utan token är man inte inloggad.
-function fakeRequireAdGroupMember({ adGroup }) {
-  adGroups.push(adGroup);
+function fakeRequireAdGroupMember({ adGroup, adUser }) {
+  adOptions.push({ adGroup, adUser });
   return (req, res, next) => {
     const user = (req.get('Authorization') || '').replace(/^Bearer /, '');
     if (!user) return res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'Inloggning krävs' });
@@ -33,7 +33,8 @@ before(async () => {
   app.use('/origoserver/api/v1/dialogs', dialogkarta({
     storage: 'file',
     data_dir: dataDir, // absolut sökväg går också
-    ad_group: 'Medborgardialog-redaktorer',
+    ad_group: ['Medborgardialog-redaktorer', 'Planering-Dialog'],
+    ad_user: ['erik01'],
     max_attachment_mb: 1,
     validate_responses: 'strict',
   }, { requireAdGroupMember: fakeRequireAdGroupMember }));
@@ -57,8 +58,11 @@ const post = (user, body = dialog) => fetch(base, {
   body: JSON.stringify(body),
 });
 
-test('uses the configured AD group', () => {
-  assert.deepEqual(adGroups, ['Medborgardialog-redaktorer']);
+test('passes the configured AD groups and users on', () => {
+  assert.deepEqual(adOptions, [{
+    adGroup: ['Medborgardialog-redaktorer', 'Planering-Dialog'],
+    adUser: ['erik01'],
+  }]);
 });
 
 test('reading is open, writing needs a member of the group', async () => {
@@ -68,6 +72,18 @@ test('reading is open, writing needs a member of the group', async () => {
   assert.equal(anonymous.headers.get('www-authenticate'), 'Bearer');
   assert.equal((await post('bo')).status, 403);
   assert.equal((await post('anna')).status, 201);
+});
+
+test('unpublished dialogs are only shown to members of the group', async () => {
+  const old = { ...dialog, properties: { ...dialog.properties, title: 'Gammal', unpublishDate: '2020-01-01' } };
+  const { id } = await (await post('anna', old)).json();
+  const ids = async (user) => (await (await fetch(base, user ? { headers: { Authorization: `Bearer ${user}` } } : {})).json())
+    .features.map((f) => f.id);
+  assert.ok((await ids('anna')).includes(id));
+  assert.ok(!(await ids()).includes(id), 'not logged in');
+  assert.ok(!(await ids('bo')).includes(id), 'logged in but not in the group');
+  assert.equal((await fetch(`${base}/${id}`)).status, 404);
+  assert.equal((await fetch(`${base}/${id}`, { headers: { Authorization: 'Bearer anna' } })).status, 200);
 });
 
 test('the logged-in user is saved as creator, whatever the client sends', async () => {
