@@ -12,6 +12,7 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 const apiDoc = require('./openapi');
 const { createOpenApi, JSON_TYPES } = require('./openapi-validator');
+const { addDocsRoutes } = require('./docs');
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -22,10 +23,56 @@ class HttpError extends Error {
 
 const SERVER_MANAGED = ['attachments', 'createdAt', 'updatedAt'];
 
+// How long a dialog is published when no unpublish date is given: five years from when it was
+// created. From the unpublish date only those who may see unpublished dialogs (canSeeUnpublished)
+// get it; it stays in the store for the archive.
+const PUBLISH_YEARS = 5;
+
+// The date (YYYY-MM-DD) in the given time zone.
+const localDate = (date, timeZone) => date.toLocaleDateString('sv-SE', { timeZone });
+
+// date + years, as YYYY-MM-DD. 29 February becomes 28 February in a year that isn't a leap year.
+function addYears(date, years) {
+  const [y, m, d] = date.split('-').map(Number);
+  const year = y + years;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const day = m === 2 && d === 29 && !leap ? 28 : d;
+  return `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+const isUnpublished = (feature, today) => {
+  const date = feature?.properties?.unpublishDate;
+  return Boolean(date) && date <= today;
+};
+
+function codeList(value) {
+  const codes = Array.isArray(value) ? value : [value];
+  return [...new Set(codes.filter((code) => typeof code === 'string' && code.trim() !== ''))];
+}
+
+// The multiselect fields: lists of codes, where the code 'other' has its free text in <name>Other.
+const CODE_LISTS = ['method', 'targetGroup', 'communication', 'resultReporting'];
+
+// Older clients, files and records saved before the change have a string: a single method code,
+// or free text for the target group, which becomes the code 'other' with the text in targetGroupOther.
+function withCodeLists(properties) {
+  const props = { ...properties };
+  if (typeof props.targetGroup === 'string') {
+    const text = props.targetGroup.trim();
+    props.targetGroup = text ? ['other'] : [];
+    if (text && !props.targetGroupOther) props.targetGroupOther = text;
+  }
+  CODE_LISTS.forEach((name) => {
+    props[name] = codeList(props[name]);
+    props[`${name}Other`] = props[`${name}Other`] ?? null;
+  });
+  return props;
+}
+
 // The request is already valid against the schema; this only drops what the server manages
-// itself and normalises the archive fields.
+// itself and normalises the archive fields and the code lists.
 function cleanFeature(body, id) {
-  const properties = { ...body.properties };
+  const properties = withCodeLists(body.properties);
   SERVER_MANAGED.forEach((key) => delete properties[key]);
   properties.archived = properties.archived === true;
   if (!properties.archived) properties.archivedAt = null;
@@ -46,9 +93,29 @@ function decodeFilename(header) {
   return name.replace(/[\\/]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) || 'fil';
 }
 
-const sendFeature = (res, status, feature) => res.status(status).type('application/geo+json').json(feature);
+function withCodeListsFeature(feature) {
+  if (!feature?.properties) return feature;
+  return { ...feature, properties: withCodeLists(feature.properties) };
+}
 
-function createHandlers({ store, getUser, document }) {
+const sendFeature = (res, status, data) => {
+  const body = data.type === 'FeatureCollection' ? { ...data, features: data.features.map(withCodeListsFeature) } : withCodeListsFeature(data);
+  res.status(status).type('application/geo+json').json(body);
+};
+
+function createHandlers({
+  store, getUser, document, canSeeUnpublished, timeZone
+}) {
+  const today = () => localDate(new Date(), timeZone);
+  const defaultUnpublishDate = (createdAt) => addYears(localDate(createdAt ? new Date(createdAt) : new Date(), timeZone), PUBLISH_YEARS);
+
+  // A dialog the requester may not see is answered as if it didn't exist.
+  async function visible(req, feature) {
+    if (!feature) return null;
+    if (!isUnpublished(feature, today())) return feature;
+    return (await canSeeUnpublished(req)) ? feature : null;
+  }
+
   return {
     getOpenApiDocument(req, res) {
       // The servers entry points at wherever the router is mounted.
@@ -56,11 +123,16 @@ function createHandlers({ store, getUser, document }) {
     },
 
     async listDialogs(req, res) {
-      sendFeature(res, 200, { type: 'FeatureCollection', features: await store.list() });
+      let features = await store.list();
+      const date = today();
+      if (features.some((f) => isUnpublished(f, date)) && !await canSeeUnpublished(req)) {
+        features = features.filter((f) => !isUnpublished(f, date));
+      }
+      sendFeature(res, 200, { type: 'FeatureCollection', features });
     },
 
     async getDialog(req, res) {
-      const feature = await store.get(req.params.id);
+      const feature = await visible(req, await store.get(req.params.id));
       if (!feature) throw new HttpError(404, 'Not found');
       sendFeature(res, 200, feature);
     },
@@ -68,6 +140,7 @@ function createHandlers({ store, getUser, document }) {
     async createDialog(req, res) {
       const id = req.body.id ?? randomUUID();
       const feature = cleanFeature(req.body, id);
+      feature.properties.unpublishDate ||= defaultUnpublishDate();
       const user = getUser(req);
       if (user) {
         feature.properties.createdBy = user;
@@ -87,6 +160,9 @@ function createHandlers({ store, getUser, document }) {
       const feature = cleanFeature(req.body, id);
       // Who created it can't be changed by a later save.
       feature.properties.createdBy = existing.properties.createdBy;
+      // Without a date (e.g. from an older client) the saved one is kept.
+      feature.properties.unpublishDate ||= existing.properties.unpublishDate
+        || defaultUnpublishDate(existing.properties.createdAt);
       const user = getUser(req);
       if (user) feature.properties.updatedBy = user;
       sendFeature(res, 200, await store.update(feature));
@@ -113,6 +189,7 @@ function createHandlers({ store, getUser, document }) {
     },
 
     async getAttachment(req, res) {
+      if (!await visible(req, await store.get(req.params.id))) throw new HttpError(404, 'Not found');
       const file = await store.getAttachment(req.params.id, req.params.attachmentId);
       if (!file) throw new HttpError(404, 'Not found');
       // Always a download: an uploaded HTML or SVG file must not run in the map's origin.
@@ -145,11 +222,20 @@ function createDialogRouter({
   getUser = () => undefined,
   // false, 'warn' (log mismatches) or 'strict' (answer 500 on a mismatch, for tests)
   validateResponses = false,
-  document = apiDoc
+  // Whether the request may see dialogs whose unpublish date has passed, e.g. a logged-in
+  // editor. May return a promise. By default no one may.
+  canSeeUnpublished = () => false,
+  // The time zone that decides which day it is, for the unpublish date.
+  timeZone = 'Europe/Stockholm',
+  document = apiDoc,
+  // Documentation page (Scalar) at GET /docs. false turns it off.
+  docs = true
 }) {
   if (!store) throw new Error('createDialogRouter needs a store');
   const openapi = createOpenApi(document);
-  const handlers = createHandlers({ store, getUser, document });
+  const handlers = createHandlers({
+    store, getUser, document, canSeeUnpublished, timeZone
+  });
   const router = express.Router();
 
   const jsonBody = express.json({ limit: maxBodySize, type: JSON_TYPES });
@@ -162,6 +248,9 @@ function createDialogRouter({
   if (missing.length || extra.length) {
     throw new Error(`Handlers and openapi.js differ. Missing handlers: ${missing.join(', ') || '-'}; not documented: ${extra.join(', ') || '-'}`);
   }
+
+  // Not part of the API, so not in the document. Before /{id}, like the fixed paths below.
+  if (docs) addDocsRoutes(router);
 
   // Fixed paths before paths with parameters, so /openapi.json isn't taken for an /{id}.
   operations
@@ -188,5 +277,5 @@ function createDialogRouter({
 }
 
 module.exports = {
-  createDialogRouter, cleanFeature, HttpError, apiDoc
+  createDialogRouter, cleanFeature, HttpError, apiDoc, addYears
 };

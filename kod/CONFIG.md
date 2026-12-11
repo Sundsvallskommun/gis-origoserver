@@ -223,7 +223,7 @@ The statistics require login with OpenID Connect through /origoserver/auth, the 
 
 - Dialogkarta - citizen dialogues for the Origo plugin Dialogkarta at /origoserver/api/v1/dialogs
 
-Where the municipality has held citizen dialogues, what they were about and what they resulted in, with attachments such as reports or GeoJSON with the input from a map dialogue. The API is described by an OpenAPI 3.2 document served at /origoserver/api/v1/dialogs/openapi.json; the document also drives the routing and validates every request (handlers/dialogkarta/openapi.js). Reading is open. Changes require login with OpenID Connect through /origoserver/auth, the same way as report-issues, by a user in ad_group or ad_user. This requires that auth is configured with the AD account for the group lookup. The map sends the user's access token with the plugin's headers option.
+Where the municipality has held citizen dialogues, what they were about and what they resulted in, with attachments such as reports or GeoJSON with the input from a map dialogue. The API is described by an OpenAPI 3.2 document served at /origoserver/api/v1/dialogs/openapi.json; the document also drives the routing and validates every request (handlers/dialogkarta/openapi.js), with a documentation page (Scalar) at /origoserver/api/v1/dialogs/docs. Tools that only read OpenAPI 3.0, such as WSO2 API Manager, can import /origoserver/api/v1/dialogs/openapi-3.0.json, a copy converted from the 3.2 document. Reading is open. Changes require login with OpenID Connect through /origoserver/auth, the same way as report-issues, by a user in ad_group or ad_user. A dialogue has an unpublish date (default five years after it was created); from that date it is only sent to users who may change dialogues, but it is kept for the archive. The plugin sends the access token when reading too, so editors see unpublished dialogues in the panel. This requires that auth is configured with the AD account for the group lookup. The map sends the user's access token with the plugin's headers option.
 
 Create the tables with sql/dialogkarta/schema.sql. The SRID in the schema must be the same as srid below and the plugin's dataProjection. The CORS headers must allow X-Filename (used for attachments) if the map is on another origin.
 
@@ -246,6 +246,8 @@ Create the tables with sql/dialogkarta/schema.sql. The SRID in the schema must b
 		max_attachment_mb - the largest attachment in MB. Default 25.
 
 		validate_responses - 'warn' logs responses that don't match the OpenAPI document, 'strict' answers 500 instead. Default false.
+
+		docs - false turns off the documentation page at .../dialogs/docs. Default true.
 
 	Example:
 

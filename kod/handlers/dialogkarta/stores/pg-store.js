@@ -4,17 +4,25 @@
 const COLUMNS = {
   title: 'titel',
   area: 'omrade',
+  locationType: 'geografisk_koppling',
   method: 'metod',
+  methodOther: 'metod_annat',
   status: 'status',
   startDate: 'startdatum',
   endDate: 'slutdatum',
   organizer: 'ansvarig',
   targetGroup: 'malgrupp',
+  targetGroupOther: 'malgrupp_annat',
+  communication: 'kommunikation',
+  communicationOther: 'kommunikation_annat',
   participants: 'antal_deltagare',
   description: 'beskrivning',
   dialogUrl: 'dialog_url',
   result: 'resultat',
   resultUrl: 'resultat_url',
+  resultReporting: 'resultatredovisning',
+  resultReportingOther: 'resultatredovisning_annat',
+  unpublishDate: 'avpubliceras',
   archived: 'arkiverad',
   archivedAt: 'arkiverad_tid',
   createdBy: 'skapad_av',
@@ -34,6 +42,7 @@ function createPgStore({ pool, schema = 'dialog', srid = 3014 }) {
 
   const select = `
     SELECT d.*, to_char(d.startdatum, 'YYYY-MM-DD') AS start_text, to_char(d.slutdatum, 'YYYY-MM-DD') AS slut_text,
+      to_char(d.avpubliceras, 'YYYY-MM-DD') AS avpubliceras_text,
       ST_AsGeoJSON(d.geom)::json AS geojson,
       COALESCE((SELECT json_agg(json_build_object('id', b.id, 'name', b.namn, 'type', b.typ, 'size', b.storlek,
         'createdAt', b.skapad_tid, 'createdBy', b.skapad_av) ORDER BY b.skapad_tid)
@@ -45,6 +54,7 @@ function createPgStore({ pool, schema = 'dialog', srid = 3014 }) {
     PROPS.forEach((prop) => { properties[prop] = iso(row[COLUMNS[prop]]); });
     properties.startDate = row.start_text || '';
     properties.endDate = row.slut_text || '';
+    properties.unpublishDate = row.avpubliceras_text || null;
     properties.attachments = row.bilagor;
     properties.createdAt = iso(row.skapad_tid);
     properties.updatedAt = iso(row.andrad_tid);
