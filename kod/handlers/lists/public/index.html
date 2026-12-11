@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Värdelistor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Värdelistor</h1>
+    <div class="user">
+      <span id="user"></span>
+      <button type="button" id="login" hidden>Logga in</button>
+      <button type="button" id="logout" hidden>Logga ut</button>
+    </div>
+  </header>
+
+  <div id="message" class="message" role="alert" hidden></div>
+
+  <main id="main" class="layout" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <input id="list-filter" type="search" placeholder="Sök lista" aria-label="Sök lista">
+        <button type="button" id="new-list" class="primary">Ny lista</button>
+      </div>
+      <ul id="lists" class="lists"></ul>
+    </aside>
+
+    <section class="editor">
+      <p id="empty" class="empty">Välj en lista till vänster eller skapa en ny.</p>
+
+      <form id="list-form" hidden autocomplete="off">
+        <div class="editor-head">
+          <div>
+            <h2 id="list-heading"></h2>
+            <p id="list-meta" class="meta"></p>
+          </div>
+          <div class="actions">
+            <span id="dirty" class="dirty" hidden>Ej sparad</span>
+            <button type="button" id="revert">Ångra ändringar</button>
+            <button type="submit" id="save" class="primary">Spara</button>
+          </div>
+        </div>
+
+        <div class="fields">
+          <label>Namn
+            <input id="list-name" required maxlength="500">
+          </label>
+          <label>Beskrivning
+            <input id="list-description" maxlength="2000" placeholder="T.ex. vilken karta och vilket attribut listan används till">
+          </label>
+        </div>
+
+        <details class="usage">
+          <summary>Använd i Origo</summary>
+          <p>Ange adressen som <code>url</code> i searchListens <code>config</code> och ta bort <code>list</code>.
+            Kartan hämtar listan varje gång redigeringsformuläret öppnas, så ändringar syns direkt.</p>
+          <div class="copy-row">
+            <input id="values-url" readonly aria-label="Adress till listan">
+            <button type="button" data-copy="values-url">Kopiera</button>
+          </div>
+          <pre id="snippet"></pre>
+          <button type="button" data-copy="snippet">Kopiera exempel</button>
+        </details>
+
+        <div class="values-head">
+          <h3>Värden <span id="value-count" class="count"></span></h3>
+          <div class="toolbar">
+            <input id="value-filter" type="search" placeholder="Filtrera värden" aria-label="Filtrera värden">
+            <button type="button" id="add-value">Lägg till värde</button>
+            <button type="button" id="import">Importera…</button>
+            <button type="button" id="sort">Sortera A–Ö</button>
+            <button type="button" id="export">Exportera</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="values">
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th class="col-value">Värde <span class="hint">sparas i lagret</span></th>
+                <th class="col-label">Etikett <span class="hint">valfri, visas med useBackingValue</span></th>
+                <th class="col-src">Bild <span class="hint">valfri adress</span></th>
+                <th class="center">Aktiv</th>
+                <th><span class="visually-hidden">Flytta och ta bort</span></th>
+              </tr>
+            </thead>
+            <tbody id="values"></tbody>
+          </table>
+        </div>
+
+        <div class="danger-zone">
+          <button type="button" id="delete-list" class="danger">Ta bort listan</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="new-dialog">
+    <form method="dialog" id="new-form">
+      <h2>Ny lista</h2>
+      <label>Namn
+        <input id="new-name" required maxlength="500" placeholder="T.ex. Trädinventering, art">
+      </label>
+      <label>Id <span class="hint">används i adressen, a–z, 0–9, - och _</span>
+        <input id="new-id" required pattern="[a-z0-9][a-z0-9_\-]{0,62}" maxlength="63">
+      </label>
+      <label>Beskrivning
+        <input id="new-description" maxlength="2000">
+      </label>
+      <p id="new-error" class="form-error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" value="cancel" data-close>Avbryt</button>
+        <button type="submit" value="ok" class="primary">Skapa</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog">
+    <form method="dialog" id="import-form">
+      <h2>Importera värden</h2>
+      <p>Ett värde per rad, eller JSON från en searchList i Origo: listan i <code>list</code>
+        (<code>[{"value": "…"}, …]</code>), hela attributet eller en lista med texter.
+        Från JSON importeras värdena exakt, även med mellanslag; rader trimmas.</p>
+      <textarea id="import-text" rows="12" spellcheck="false"></textarea>
+      <fieldset>
+        <label class="inline"><input type="radio" name="import-mode" value="append" checked> Lägg till sist, hoppa över värden som redan finns</label>
+        <label class="inline"><input type="radio" name="import-mode" value="replace"> Ersätt alla värden</label>
+      </fieldset>
+      <p id="import-error" class="form-error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" data-close>Avbryt</button>
+        <button type="submit" value="ok" class="primary">Importera</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

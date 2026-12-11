@@ -1,5 +1,5 @@
-// requireAdGroupMember med en eller flera AD-grupper. Config, token och AD byts ut, så testet
-// behöver varken inloggningstjänst eller AD.
+// requireAdGroupMember with one or more AD groups. Config, token and AD are replaced, so the test
+// needs neither a login service nor AD.
 //   npm run test:auth
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,36 +7,36 @@ const path = require('path');
 
 const handlers = path.resolve(__dirname, '../..');
 
-// Ersätter en modul innan requireAdGroupMember laddar den.
+// Replaces a module before requireAdGroupMember loads it.
 function stub(file, exports) {
   const filename = require.resolve(file);
   require.cache[filename] = { id: filename, filename, loaded: true, exports };
 }
 
-// Medlemmar per grupp. En grupp som saknas här ger fel från "AD"; finns den i cached
-// används den gamla listan.
+// Members per group. A group missing here gives an error from "AD"; if it is in cached, the old
+// list is used.
 let groups;
 let cached;
 const fetched = [];
 
 stub(path.join(handlers, '../conf/config'), {
-  auth: {},
-  reportIssues: { ad_group: 'Handlaggare' },
+  auth: { ad_group: 'Handlaggare' },
 });
-// "Bearer <namn>" är inloggad som <namn>, utan token är man inte inloggad.
+// "Bearer <name>" is logged in as <name>; without a token the user is not logged in.
 stub(path.join(handlers, 'auth/bearer'), {
   userFromRequest: async (req) => {
     const user = (req.headers.authorization || '').replace(/^Bearer /, '');
     return user ? { sub: user } : null;
   },
 });
-stub(path.join(handlers, 'openapi/reportIssuesAd'), {
-  getAssignees: async (group) => {
+stub(path.join(handlers, 'auth/adGroups'), {
+  isConfigured: () => true,
+  getGroupMembers: async (group) => {
     fetched.push(group);
     if (!groups[group]) throw new Error(`AD svarar inte för ${group}`);
     return groups[group].map((username) => ({ username }));
   },
-  cachedAssignees: (group) => (cached[group] ? cached[group].map((username) => ({ username })) : null),
+  cachedGroupMembers: (group) => (cached[group] ? cached[group].map((username) => ({ username })) : null),
 });
 
 const requireAdGroupMember = require('../requireAdGroupMember');
@@ -51,7 +51,7 @@ beforeEach(() => {
   fetched.length = 0;
 });
 
-// Kör middlewaren och returnerar { status, body, user } (status 'next' om den släpper igenom).
+// Runs the middleware and returns { status, body, user } (status 'next' if it lets the request through).
 async function run(middleware, user) {
   const req = { headers: user ? { authorization: `Bearer ${user}` } : {} };
   const result = {};
@@ -78,7 +78,7 @@ test('one group as before', quiet(async () => {
   assert.equal((await run(mw)).status, 401);
 }));
 
-test('defaults to the group in reportIssues', quiet(async () => {
+test('defaults to the group in conf.auth', quiet(async () => {
   const mw = requireAdGroupMember({ name: 't' });
   assert.equal((await run(mw, 'hanna')).status, 'next');
   assert.equal((await run(mw, 'anna')).status, 403);
@@ -94,7 +94,7 @@ test('a list lets in members of any group, ignoring case', quiet(async () => {
   assert.equal((await run(mw, 'hanna')).status, 403);
 }));
 
-test('an empty list falls back to the group in reportIssues', quiet(async () => {
+test('an empty list falls back to the group in conf.auth', quiet(async () => {
   const mw = requireAdGroupMember({ name: 't', adGroup: [] });
   assert.equal((await run(mw, 'hanna')).status, 'next');
 }));
@@ -137,4 +137,30 @@ test('the user can come from somewhere else than the token, e.g. the session', q
   assert.equal((await withSession({ sub: 'bo' })).status, 403);
   // The token is not used, so without a session the user is not logged in.
   assert.equal((await withSession(null)).status, 401);
+}));
+
+test('a named user gets in without a group and without an AD lookup', quiet(async () => {
+  const mw = requireAdGroupMember({ name: 't', adUser: ['Erik', 'sara'] });
+  const erik = await run(mw, 'erik');
+  assert.equal(erik.status, 'next');
+  assert.equal(erik.user.username, 'erik');
+  assert.equal((await run(mw, 'SARA')).status, 'next');
+  // Only the named users: conf.auth.ad_group is not used as fallback.
+  assert.equal((await run(mw, 'hanna')).status, 403);
+  assert.equal((await run(mw)).status, 401);
+  assert.deepEqual(fetched, []);
+}));
+
+test('named users and groups can be combined', quiet(async () => {
+  const mw = requireAdGroupMember({ name: 't', adGroup: 'Planerare', adUser: 'erik' });
+  assert.equal((await run(mw, 'erik')).status, 'next');
+  assert.equal((await run(mw, 'anna')).status, 'next');
+  assert.equal((await run(mw, 'hanna')).status, 403);
+}));
+
+test('a named user gets in even when AD does not answer for the group', quiet(async () => {
+  delete groups.Planerare;
+  const mw = requireAdGroupMember({ name: 't', adGroup: 'Planerare', adUser: 'erik' });
+  assert.equal((await run(mw, 'erik')).status, 'next');
+  assert.equal((await run(mw, 'anna')).status, 503);
 }));

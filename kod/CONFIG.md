@@ -98,7 +98,7 @@ An openID connect provider is required for this to work.
 
     	display_name - attribute from user-information displayed in the user menu (Origo with oidc-plugin).
 
-    	The settings below are used where login is limited to members of an AD group (report-issues, matomoDashboard, dialogkarta and attachment). Members of nested groups count.
+    	The settings below are used where login is limited to members of an AD group (report-issues, matomoDashboard, dialogkarta, lists and attachment). Members of nested groups count.
 
     	ad_url - url to the AD server, f.e. 'ldaps://ad.example.se'.
 
@@ -152,9 +152,9 @@ Acts as a attachment server for files from Nationella geodataplattformen (NGP). 
 
     	allowedExtensions - the file extensions (without dot) that may be uploaded. Other files get 415. Default jpg, jpeg, png, gif, webp, heic, bmp, tif, tiff, pdf, txt, csv, rtf, doc, docx, xls, xlsx, ppt, pptx, odt, ods, odp, msg, eml, dwg, dxf, zip.
 
-    	require_login - true to require login for uploading and deleting attachments; reading is always open. Default false, for sites without AD. The user is taken from the session cookie set when the map logs in through /origoserver/auth (the OIDC plugin), so this requires that auth, session and reportIssues are configured (the AD account for the group lookup is taken from reportIssues) and that the map is on the same address as origoserver.
+    	require_login - true to require login for uploading and deleting attachments; reading is always open. Default false, for sites without AD. The user is taken from the session cookie set when the map logs in through /origoserver/auth (the OIDC plugin), so this requires that auth (with the AD account) and session are configured and that the map is on the same address as origoserver.
 
-    	ad_group - the AD group, or a list of groups, whose members may upload and delete. Default the group in reportIssues.
+    	ad_group - the AD group, or a list of groups, whose members may upload and delete. Default auth.ad_group.
 
     	allowed_origins - with require_login: the addresses (Origin) that may upload and delete, e.g. ['https://karta.sundsvall.se']. The session cookie is sent with requests from other sites too, so other origins are refused. Default the same address as the server (Host or X-Forwarded-Host).
 
@@ -168,7 +168,7 @@ Acts as a attachment server for files from Nationella geodataplattformen (NGP). 
 
 Build the page with `npm run build:dashboard` in origo-matomo-plugin and copy the contents of build/dashboard to the folder given in dir. The server forwards the page's requests to the Matomo Reporting API with the token below, so users don't need a token of their own. Only the API methods the page uses are forwarded. Create a Matomo user with view access only to the maps and use that user's token.
 
-The statistics require login with OpenID Connect through /origoserver/auth, the same way as report-issues, and only users in the AD group in reportIssues (ad_group) get access. This requires that auth and reportIssues are configured, and that auth.clients has an entry for the page, f.e. `matomoDashboard: 'https://internkarta.example.se/origoserver/matomo/'`.
+The statistics require login with OpenID Connect through /origoserver/auth, the same way as report-issues, and only users in ad_group get access. This requires that auth is configured with the AD account, and that auth.clients has an entry for the page, f.e. `matomoDashboard: 'https://internkarta.example.se/origoserver/matomo/'`.
 
 		url - the url to Matomo, f.e. 'https://matomo.example.se/'.
 
@@ -188,6 +188,8 @@ The statistics require login with OpenID Connect through /origoserver/auth, the 
 
 		require_login - false turns off the login, f.e. for local development. Then anyone who can reach /origoserver/matomo/ can read the statistics. Default true.
 
+		ad_group - the AD group, or a list of groups, whose members may read the statistics. Default auth.ad_group.
+
 		auth_client - the name of the page in auth.clients. Default 'matomoDashboard'.
 
 	Example:
@@ -203,7 +205,7 @@ The statistics require login with OpenID Connect through /origoserver/auth, the 
 
 - Dialogkarta - citizen dialogues for the Origo plugin Dialogkarta at /origoserver/api/v1/dialogs
 
-Where the municipality has held citizen dialogues, what they were about and what they resulted in, with attachments such as reports or GeoJSON with the input from a map dialogue. The API is described by an OpenAPI 3.2 document served at /origoserver/api/v1/dialogs/openapi.json; the document also drives the routing and validates every request (handlers/dialogkarta/openapi.js). Reading is open. Changes require login with OpenID Connect through /origoserver/auth, the same way as report-issues, by a user in ad_group. This requires that auth and reportIssues are configured, since the AD account for the group lookup is taken from reportIssues. The map sends the user's access token with the plugin's headers option.
+Where the municipality has held citizen dialogues, what they were about and what they resulted in, with attachments such as reports or GeoJSON with the input from a map dialogue. The API is described by an OpenAPI 3.2 document served at /origoserver/api/v1/dialogs/openapi.json; the document also drives the routing and validates every request (handlers/dialogkarta/openapi.js). Reading is open. Changes require login with OpenID Connect through /origoserver/auth, the same way as report-issues, by a user in ad_group or ad_user. This requires that auth is configured with the AD account for the group lookup. The map sends the user's access token with the plugin's headers option.
 
 Create the tables with sql/dialogkarta/schema.sql. The SRID in the schema must be the same as srid below and the plugin's dataProjection. The CORS headers must allow X-Filename (used for attachments) if the map is on another origin.
 
@@ -217,7 +219,9 @@ Create the tables with sql/dialogkarta/schema.sql. The SRID in the schema must b
 
 		data_dir - the folder for storage 'file', relative to the server root. Default 'dialogkarta-data'.
 
-		ad_group - the AD group whose members may change dialogues. Default the ad_group in reportIssues.
+		ad_group - the AD group whose members may change dialogues, or an array of groups where membership in any of them is enough, f.e. ['Planering-Dialog', 'Kultur-Dialog']. Members of nested groups count, so one group with the departments' groups as members also works. Default auth.ad_group, but only if ad_user isn't set either.
+
+		ad_user - an AD username (sAMAccountName), or an array of usernames, that may change dialogues without being in ad_group, f.e. ['anna01', 'bosv02']. Can be combined with ad_group. If only ad_user is set, only those users may change dialogues.
 
 		require_login - false turns off the login, f.e. for local development. Then anyone can change the dialogues. Default true.
 
@@ -239,6 +243,53 @@ Create the tables with sql/dialogkarta/schema.sql. The SRID in the schema must b
 		  ad_group: 'Medborgardialog-redaktorer',
 		  max_attachment_mb: 25,
 		  validate_responses: 'warn'
+		}
+
+- Lists - value lists, f.e. for searchList in Origo's editor, at /origoserver/api/v1/lists, managed on the page /origoserver/listor/
+
+Instead of keeping the list of a searchList in the map configuration (`"list": [...]`), the map fetches it from the server with `config.url`, and the list is kept in PostgreSQL and changed on the page. The values are fetched every time the edit form opens, so changes show directly. Example for an attribute:
+
+		{ "name": "art", "title": "Art: ", "type": "searchList",
+		  "config": { "url": "https://karta.example.se/origoserver/api/v1/lists/tradinventering-art-punkt/values", "allowOnlyFromList": true, "minChars": 1 } }
+
+The API is described by an OpenAPI 3.2 document served at /origoserver/api/v1/lists/openapi.json, with a documentation page (Scalar) at /origoserver/api/v1/lists/docs. As in dialogkarta, the document also drives the routing and validates every request (handlers/lists/openapi.js). Tools that only read OpenAPI 3.0, such as WSO2 API Manager, can import /origoserver/api/v1/lists/openapi-3.0.json, a copy converted from the 3.2 document.
+
+GET .../lists/{id}/values is open and answers with the active values in searchList's format, `[{ "value": "…", "label": "…", "src": "…" }]`, where label and src are only sent when set. label is shown instead of the value when the searchList has useBackingValue. Inactive values stay in the list but are not sent to the maps. Values are not trimmed, since features may already be saved with spaces in the value; the page marks such values.
+
+Everything else (the page, creating, changing and deleting lists) requires login with OpenID Connect through /origoserver/auth, the same way as report-issues, by a user in ad_group or ad_user. This requires that auth is configured with the AD account for the group lookup, and that auth.clients has an entry for the page, f.e. `lists: 'https://internkarta.example.se/origoserver/listor/'`. If two users change the same list at the same time, the second save is refused (409) instead of overwriting the first.
+
+Create the tables with sql/lists/schema.sql. sql/lists/tradinventering.sql adds the art lists from the tree inventory map (tradinventering-art-punkt and tradinventering-art-yta). The CORS settings must allow the map's origin if it is on another site.
+
+		db_host, db_port, db_database, db_username, db_password - the PostgreSQL database. Preferably set the password with an environment variable.
+
+		db_schema - the schema with the tables. Default 'listor'.
+
+		storage - 'memory' keeps the lists in memory instead, for local development. They are lost on restart. Default 'pg'.
+
+		ad_group - the AD group, or an array of groups, whose members may change the lists. Default auth.ad_group, but only if ad_user isn't set either.
+
+		ad_user - an AD username (sAMAccountName), or an array of usernames, that may change the lists without being in ad_group.
+
+		auth_client - the name of the page in auth.clients. Default 'lists'.
+
+		title - the title of the page. Default 'Värdelistor'.
+
+		require_login - false turns off the login, f.e. for local development. Then anyone can change the lists. Default true.
+
+		validate_responses - 'warn' logs responses that don't match the OpenAPI document, 'strict' answers 500 instead. Default false.
+
+		docs - false turns off the documentation page at .../lists/docs. Default true.
+
+	Example:
+
+		lists: {
+		  db_host: 'postgis',
+		  db_port: 5432,
+		  db_database: 'gis',
+		  db_username: 'origoserver',
+		  db_password: process.env.LISTS_DB_PASSWORD,
+		  db_schema: 'listor',
+		  ad_group: 'Kartredaktorer'
 		}
 
 - Precheck - checks whether a point is within the area for a service, at /origoserver/api/v1/precheck?northing=&easting=&category=DISTRICT_HEATING&srid=

@@ -159,6 +159,43 @@ Configured services at:
 
       Serves the dashboard and forwards its requests to the Matomo Reporting API with a shared token, so users don't need their own. Requires login, and only users in the report-issues AD group get access. Only enabled when matomoDashboard is configured.
 
+- Lists - value lists, f.e. for searchList in Origo's editor
+
+      /origoserver/listor/ (the page where the lists are managed, requires login)
+
+      /origoserver/api/v1/lists/{list id}/values (open, the active values of a list)
+
+      Configure lists in conf/config.js, see CONFIG.md. The lists are kept in PostgreSQL and changed on the page; the map fetches them every time the edit form opens, so changes show directly.
+
+      To use a list in the editor, give the attribute type searchList and point config.url at the list's values. This is set on the layer's attributes, not on the editor control, which only needs the layer among its editableLayers:
+
+        { "name": "editor", "options": { "editableLayers": ["tradinventering_punkt"] } }
+
+        { "name": "tradinventering_punkt", "editable": true, ...,
+          "attributes": [
+            { "name": "art", "title": "Art: ", "type": "searchList",
+              "config": {
+                "url": "/origoserver/api/v1/lists/tradinventering-art-punkt/values",
+                "allowOnlyFromList": true,
+                "minChars": 0,
+                "maxItems": 50
+              } }
+          ] }
+
+      url - the values of the list. A relative url works when the map is on the same site as the server; otherwise use the full url and allow the map's origin in cors.
+
+      allowOnlyFromList - only values from the list can be saved.
+
+      minChars - characters to type before suggestions show. 0 shows the whole list when the empty field gets focus.
+
+      maxItems - how many suggestions are shown. Origo's default is 10, raise it if the list is longer.
+
+      useBackingValue - for lists with labels: the label is shown and the value is saved. Requires allowOnlyFromList.
+
+      Don't set dynamic: true. Then Origo sends one request per key press with ?input=… and expects the server to filter, but the list's values are always sent whole and filtered by Origo.
+
+      Inactive values are not sent to the maps. Features already saved with such a value keep it, but it can't be chosen again with allowOnlyFromList.
+
 - Authorization - openid authorization and token refresh
 
       Configure auth in conf/config.js
