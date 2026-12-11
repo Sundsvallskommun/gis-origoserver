@@ -1,12 +1,20 @@
 const url = require('url');
 const axios = require('axios');
+const describeAxiosError = require('../../../lib/describeaxioserror');
 var querystring = require("querystring");
+
+// The token for the FME workspace KollaDetaljplan.fmw. Without it the zoning check is turned off
+// and answers 503, without calling FME.
+const fmeToken = () => process.env.FME_ZONING_TOKEN;
 
 function doGet(req, res, estate) {
   // Setup the search call and wait for result
   const options = {
-      url: `http://fme.sundsvall.se/fmedatastreaming/API/KollaDetaljplan.fmw?SourceDataset_ORACLE_SPATIAL_3=GIS%40sbk_orcl&Fastighet=${querystring.escape(estate.toUpperCase())}&token=5e5a19edfd0a6e6b05b11a08ec7c39ccabf93bd2`,
-      method: 'GET'
+      url: `http://fme.sundsvall.se/fmedatastreaming/API/KollaDetaljplan.fmw?SourceDataset_ORACLE_SPATIAL_3=GIS%40sbk_orcl&Fastighet=${querystring.escape(estate.toUpperCase())}`,
+      method: 'GET',
+      // As a parameter and not in the url string above, so that the token isn't part of the
+      // url that is logged on errors
+      params: { token: fmeToken() }
   }
 
   axios(options)
@@ -34,8 +42,8 @@ function doGet(req, res, estate) {
     }
   })
   .catch(function (err) {
-    console.log(err);
-    console.log('ERROR doGet!');
+    // Not the whole err: err.config holds the token.
+    console.error('ERROR doGet! zoning:', describeAxiosError(err));
     res.send({});
   });
 }
@@ -47,7 +55,10 @@ module.exports = {
     if ('estate' in parsedUrl.query) {
       estate = parsedUrl.query.estate;
     } else {
-      res.status(400).json({error: 'Missing required parameter estate'});
+      return res.status(400).json({error: 'Missing required parameter estate'});
+    }
+    if (!fmeToken()) {
+      return res.status(503).json({error: 'The zoning check is not configured (FME_ZONING_TOKEN)'});
     }
     doGet(req, res, estate);
     // res.status(200).json({detaljplan: false});
@@ -74,6 +85,12 @@ module.exports.get.apiDoc = {
     },
     400: {
       description: 'Bad request',
+      schema: {
+        type: 'string',
+      },
+    },
+    503: {
+      description: 'The zoning check is not configured',
       schema: {
         type: 'string',
       },
