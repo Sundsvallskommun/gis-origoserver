@@ -11,7 +11,6 @@ const lmApiProxy = require('./routes/lmapiproxy');
 var mapStateRouter = require('./routes/mapstate');
 var errors = require('./routes/errors');
 var conf = require('./conf/config');
-var authSamlRouter = require('./handlers/authsaml');
 const bodyParser = require('body-parser');
 
 var app = express();
@@ -220,7 +219,10 @@ app.use('/mapstate', mapStateRouter);
 if (conf['lmapiproxy']) {
   conf['lmapiproxy'].forEach(proxyAppConfig => app.use(`/origoserver/lmapiproxy/${proxyAppConfig.id}`, lmApiProxy(proxyAppConfig)));
 }
-app.use('/origoserver/auth/saml', authSamlRouter);
+// SAML login is only enabled if conf.authsaml exists, since the handler reads it when it is loaded.
+if (conf['authsaml']) {
+  app.use('/origoserver/auth/saml', require('./handlers/authsaml'));
+}
 // Sundsvall special felhanterare
 app.use((err, req, res, next) => {
   if (err !== null && typeof err === 'object' && 'status' in err) {
