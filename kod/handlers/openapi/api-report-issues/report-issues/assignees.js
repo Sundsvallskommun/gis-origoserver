@@ -1,20 +1,21 @@
 const conf = require('../../../../conf/config');
-const { getAssignees, cachedAssignees } = require('../../reportIssuesAd');
+const { isConfigured, getGroupMembers, cachedGroupMembers } = require('../../../auth/adGroups');
 
-const adConf = conf['reportIssues'];
+// The case officer group in reportIssues, otherwise the default group in conf.auth. The AD account is set in conf.auth.
+const group = conf['reportIssues'].ad_group || (conf.auth && conf.auth.ad_group);
 
 module.exports = {
   get: async function (req, res) {
-    if (!adConf.ad_password) {
+    if (!isConfigured() || !group) {
       return res.status(500).json({ error: 'AD-uppslag är inte konfigurerat' });
     }
     try {
-      res.status(200).json({ group: adConf.ad_group, items: await getAssignees() });
+      res.status(200).json({ group, items: await getGroupMembers(group) });
     } catch (err) {
       console.error('Error fetching assignees from AD:', err.message || err);
-      // Hellre en något gammal lista än ingen alls om AD inte svarar
-      if (cachedAssignees()) {
-        return res.status(200).json({ group: adConf.ad_group, items: cachedAssignees(), stale: true });
+      // Better a somewhat old list than none at all when AD doesn't answer
+      if (cachedGroupMembers(group)) {
+        return res.status(200).json({ group, items: cachedGroupMembers(group), stale: true });
       }
       res.status(502).json({ error: 'Kunde inte hämta handläggare från AD' });
     }

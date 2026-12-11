@@ -34,14 +34,16 @@ module.exports = function dialogkarta(dialogConf, {
 } = {}) {
   const { createDialogRouter } = require('./router');
 
-  // Läsning är öppen. Ändringar kräver inloggning med en användare i ad_group (standard
-  // reportIssues-gruppen), om inte require_login är false.
+  // Reading is open. Changes require login by a user in ad_group (a group or a list of groups)
+  // or named in ad_user (a username or a list), unless require_login is false. If neither is
+  // set, conf.auth.ad_group is used.
   const requireWrite = dialogConf.require_login === false
     ? (req, res, next) => next()
     : requireAdGroupMember({
       name: 'dialogkarta',
       forbidden: 'Du saknar behörighet att ändra medborgardialoger',
       adGroup: dialogConf.ad_group,
+      adUser: dialogConf.ad_user,
     });
 
   return createDialogRouter({

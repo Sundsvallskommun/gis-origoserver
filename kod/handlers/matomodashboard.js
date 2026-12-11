@@ -10,9 +10,10 @@ const dashboardConf = conf['matomoDashboard'];
 // användarna inte behöver någon egen. Bara de metoder och parametrar som sidan använder
 // skickas vidare, så tokenen kan inte användas till annat.
 //
-// Statistiken kräver inloggning (OpenID Connect via /origoserver/auth) av en användare i samma
-// AD-grupp som report-issues. Sidan loggar in på samma sätt som report-issues-frontend och skickar
-// access-token till API:t. require_login: false stänger av kontrollen, t.ex. för lokal utveckling.
+// The statistics require login (OpenID Connect through /origoserver/auth) by a user in ad_group
+// (a group or a list of groups; default conf.auth.ad_group). The page logs in the same way as
+// report-issues-frontend and sends the access token to the API. require_login: false turns off
+// the check, e.g. for local development.
 const allowedMethods = new Set([
   'SitesManager.getSitesWithAtLeastViewAccess',
   'VisitsSummary.get',
@@ -93,7 +94,9 @@ function config(req, res) {
 }
 
 const login = requireLogin
-  ? requireAdGroupMember({ name: 'matomoDashboard', forbidden: 'Du saknar behörighet till statistiken', sendError })
+  ? requireAdGroupMember({
+    name: 'matomoDashboard', forbidden: 'Du saknar behörighet till statistiken', adGroup: dashboardConf.ad_group, sendError
+  })
   : (req, res, next) => next();
 
 const router = express.Router();
