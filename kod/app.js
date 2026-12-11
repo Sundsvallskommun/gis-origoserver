@@ -51,10 +51,40 @@ if (conf['session']) {
     cookieOptions.secure = true;
   }
 
+  // Sessions are kept in PostgreSQL when session.store is configured, otherwise in memory
+  // (MemoryStore, only for development: it is lost on restart and never cleans up).
+  var sessionStore;
+  if (configOptions.store) {
+    const { Pool } = require('pg');
+    const PgSession = require('connect-pg-simple')(session);
+    const storeConf = configOptions.store;
+    const sessionPool = new Pool({
+      host: storeConf.db_host,
+      port: storeConf.db_port,
+      database: storeConf.db_database,
+      user: storeConf.db_username,
+      password: storeConf.db_password,
+      ssl: false
+    });
+    sessionPool.on('error', (err) => console.error('session: fel i databasanslutningen:', err.message));
+    sessionStore = new PgSession({
+      pool: sessionPool,
+      schemaName: storeConf.db_schema || 'public',
+      tableName: storeConf.table || 'session',
+      createTableIfMissing: storeConf.create_table === true,
+      pruneSessionInterval: storeConf.prune_interval ?? 15 * 60,
+      errorLog: (...args) => console.error('session:', ...args)
+    });
+  } else if (isProduction) {
+    console.warn('session: session.store saknas i config, sessionerna ligger i minnet (MemoryStore)');
+  }
+
   app.use(session({
     secret: configOptions.secret,
+    store: sessionStore,
     resave: false,
-    saveUninitialized: true,
+    // Only save sessions that hold something (e.g. a login), not one per anonymous request.
+    saveUninitialized: false,
     cookie: cookieOptions
   }));
 }

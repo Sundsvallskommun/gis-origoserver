@@ -28,6 +28,7 @@
     "ajv-formats": "^3.0.1",
     "axios": "^1.16.1",
     "bluebird": "^3.7.2",
+    "connect-pg-simple": "^10.0.0",
     "cookie-parser": "~1.4.7",
     "cors": "^2.8.6",
     "debug": "^4.4.3",

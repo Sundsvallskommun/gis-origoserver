@@ -116,6 +116,24 @@ An openID connect provider is required for this to work.
 
     	username_claim - the claim in userinfo with the user's AD username (sAMAccountName). Default 'sub'.
 
+- Session - the session cookie used by the login (auth) and attachment
+
+		secret - the secret that signs the session cookie. Preferably set it with an environment variable.
+
+		cookie - options for the cookie, f.e. { sameSite: 'lax' }. Default httpOnly, secure and sameSite 'none'. Secure is always on in production.
+
+		store - keeps the sessions in PostgreSQL (connect-pg-simple), so they survive a restart and expired sessions are removed. Without store they are kept in memory (MemoryStore), which is only meant for development. Create the table with sql/session/schema.sql.
+
+			db_host, db_port, db_database, db_username, db_password - the PostgreSQL database. Preferably set the password with an environment variable.
+
+			db_schema - the schema with the table. Default 'public'.
+
+			table - the name of the table. Default 'session'.
+
+			create_table - true creates the table on start if it's missing (requires CREATE rights). Default false.
+
+			prune_interval - how often, in seconds, expired sessions are removed. false turns it off. Default 900.
+
 - NGP Detaljplan - get documents from detailed plans
 
 Acts as a attachment server for files from Nationella geodataplattformen (NGP). First setup the Oauth2 keys in [Lantmäteriet APImanager](https://apimanager.lantmateriet.se/devportal/apis) and add GeodatakatalogSökning and GeodatakatalogNedladdning as subscribtions.
