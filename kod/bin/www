@@ -7,3 +7,10 @@ app.set('port', process.env.PORT || 3000);
 var server = app.listen(app.get('port'), function() {
   debug('Express server listening on port ' + server.address().port);
 });
+
+// Lastbalanseraren (HAProxy) återanvänder anslutningar till servern. Stänger Node en oanvänd
+// anslutning (standard efter 5 s) samtidigt som HAProxy skickar ett anrop på den, svarar HAProxy
+// 502, och för t.ex. PUT försöker den inte igen. Håll därför anslutningarna öppna längre än
+// HAProxy gör, så att det alltid är HAProxy som stänger dem. headersTimeout måste vara längre.
+server.keepAliveTimeout = 65 * 1000;
+server.headersTimeout = 66 * 1000;
