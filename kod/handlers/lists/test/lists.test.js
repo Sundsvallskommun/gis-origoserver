@@ -237,3 +237,43 @@ test('API-beskrivningen och dokumentationssidan', async (t) => {
   res = await fetch(`${api}/docs.js`);
   assert.match(await res.text(), /Scalar\.createApiReference/);
 });
+
+test('values_only: bara värdena och API-beskrivningen', async (t) => {
+  const store = createMemoryStore();
+  await store.createList({ id: 'tradarter', name: 'Trädarter', description: null, values: [{ value: 'Ek', label: null, src: null, active: true }] }, 'anna');
+  const adCalls = adOptions.length;
+  const { api, ui } = lists({ values_only: true, validate_responses: 'strict' }, { requireAdGroupMember: fakeRequireAdGroupMember, store });
+  assert.equal(ui, null, 'ingen sida');
+  assert.equal(adOptions.length, adCalls, 'ingen inloggning skapas');
+
+  const app = express();
+  app.use('/origoserver/api/v1/lists', api);
+  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  t.after(() => server.close());
+  const call = client(`http://localhost:${server.address().port}`);
+
+  let res = await call('GET', '/tradarter/values', { user: null });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), [{ value: 'Ek' }]);
+  res = await call('GET', '/saknas/values', { user: null });
+  assert.equal(res.status, 404);
+
+  // Resten finns inte, inte ens för en inloggad användare.
+  for (const [method, url, body] of [['GET', ''], ['GET', '/tradarter'], ['POST', '', { id: 'ny', name: 'Ny', values: [] }],
+    ['PUT', '/tradarter', { name: 'X', values: [], version: 1 }], ['DELETE', '/tradarter']]) {
+    res = await call(method, url, { body });
+    assert.equal(res.status, 404, `${method} ${url}`);
+  }
+  assert.equal((await store.getList('tradarter')).name, 'Trädarter');
+
+  res = await call('GET', '/openapi.json', { user: null });
+  const doc = await res.json();
+  assert.deepEqual(Object.keys(doc.paths).sort(), ['/openapi.json', '/{id}/values']);
+  assert.deepEqual(doc.tags.map((tag) => tag.name), ['values', 'meta']);
+  res = await call('GET', '/openapi-3.0.json', { user: null });
+  const doc30 = await res.json();
+  assert.deepEqual(Object.keys(doc30.paths).sort(), ['/openapi.json', '/{id}/values']);
+  assert.deepEqual(new OpenAPISchemaValidator({ version: 3 }).validate(doc30).errors, []);
+  res = await call('GET', '/docs', { user: null });
+  assert.equal(res.status, 200);
+});
