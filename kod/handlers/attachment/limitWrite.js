@@ -5,7 +5,8 @@
 //                 används namnen i groups. Andra lager får 404 vid uppladdning och borttagning.
 //                 Finns varken layers eller groups är alla lager tillåtna, som tidigare.
 //   uploadLimit - hur många filer en IP-adress får ladda upp, { max, windowMinutes }. Standard
-//                 { max: 100, windowMinutes: 15 }. Gäller bara när require_login inte är true.
+//                 { max: 100, windowMinutes: 15 }. Gäller bara när require_login inte är true,
+//                 alltså också med basic_auth.
 
 const rateLimit = require('express-rate-limit');
 
