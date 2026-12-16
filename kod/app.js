@@ -155,7 +155,7 @@ if (conf['dialogkarta']) {
 if (conf['lists']) {
   const lists = require('./handlers/lists')(conf['lists']);
   app.use(LISTS_PATH, lists.api);
-  app.use('/origoserver/listor', lists.ui);
+  if (lists.ui) app.use('/origoserver/listor', lists.ui);
 }
 
 openapi.initialize({

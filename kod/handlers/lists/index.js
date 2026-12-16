@@ -11,6 +11,9 @@
 //
 // Att hämta värdena (GET /{id}/values) är öppet. Operationer med security i dokumentet kräver
 // inloggning (access token från /origoserver/auth) av en användare i ad_group eller ad_user.
+//
+// Med values_only: true finns bara GET /{id}/values (och API-beskrivningen), t.ex. på en server
+// som nås utifrån medan listorna ändras på en intern. Sidan och inloggningen används då inte.
 
 const express = require('express');
 const path = require('path');
@@ -107,6 +110,27 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 // "/{id}/values" -> "/:id/values"
 const expressPath = (p) => p.replace(/\{(\w+)\}/g, ':$1');
 
+// Taggarna för det som finns kvar med values_only.
+const VALUES_ONLY_TAGS = ['values', 'meta'];
+const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
+
+// Dokumentet med bara operationerna som har någon av taggarna, så att både routerna och det som
+// serveras (openapi.json, openapi-3.0.json, docs) bara visar dem.
+function withOnlyTags(document, tags) {
+  const keep = (op) => (op.tags || []).some((tag) => tags.includes(tag));
+  const paths = {};
+  Object.entries(document.paths).forEach(([p, item]) => {
+    const kept = Object.fromEntries(Object.entries(item)
+      .filter(([key, op]) => !METHODS.includes(key) || keep(op)));
+    if (METHODS.some((m) => kept[m])) paths[p] = kept;
+  });
+  return {
+    ...document,
+    tags: (document.tags || []).filter((tag) => tags.includes(tag.name)),
+    paths
+  };
+}
+
 function createApiRouter({
   store,
   requireLogin,
@@ -114,21 +138,26 @@ function createApiRouter({
   // false, 'warn' (logga avvikelser) eller 'strict' (svara 500 vid avvikelse, för tester)
   validateResponses = false,
   docs = true,
-  document = apiDoc
+  valuesOnly = false,
+  document: fullDocument = apiDoc
 }) {
+  // Handlarna jämförs med hela dokumentet, också med values_only.
+  const allOperations = createOpenApi(fullDocument).operations();
+  const documented = new Set(allOperations.map((o) => o.op.operationId));
+  const allHandlers = createHandlers({ store, getUser, document: fullDocument });
+  const missing = [...documented].filter((id) => !allHandlers[id]);
+  const extra = Object.keys(allHandlers).filter((id) => !documented.has(id));
+  if (missing.length || extra.length) {
+    throw new Error(`Handlers and openapi.js differ. Missing handlers: ${missing.join(', ') || '-'}; not documented: ${extra.join(', ') || '-'}`);
+  }
+
+  const document = valuesOnly ? withOnlyTags(fullDocument, VALUES_ONLY_TAGS) : fullDocument;
   const openapi = createOpenApi(document);
+  const operations = openapi.operations();
   const handlers = createHandlers({ store, getUser, document });
   const router = express.Router();
   // Större än den gemensamma bodyParser-gränsen på 100 kB; app.js låter listorna tolka själva.
   const jsonBody = express.json({ limit: '5mb' });
-
-  const operations = openapi.operations();
-  const documented = new Set(operations.map((o) => o.op.operationId));
-  const missing = [...documented].filter((id) => !handlers[id]);
-  const extra = Object.keys(handlers).filter((id) => !documented.has(id));
-  if (missing.length || extra.length) {
-    throw new Error(`Handlers and openapi.js differ. Missing handlers: ${missing.join(', ') || '-'}; not documented: ${extra.join(', ') || '-'}`);
-  }
 
   // Inte en del av API:t och därför inte i dokumentet. Före /{id}, som de fasta sökvägarna nedan.
   const document30 = toOpenApi30(document);
@@ -204,7 +233,8 @@ module.exports = function lists(listsConf, {
   requireAdGroupMember = require('../auth/requireAdGroupMember'),
   store = createStore(listsConf),
 } = {}) {
-  const loginRequired = listsConf.require_login !== false;
+  const valuesOnly = listsConf.values_only === true;
+  const loginRequired = !valuesOnly && listsConf.require_login !== false;
   const requireLogin = loginRequired
     ? requireAdGroupMember({
       name: 'lists',
@@ -221,8 +251,10 @@ module.exports = function lists(listsConf, {
       getUser: (req) => req.user?.username || null,
       validateResponses: listsConf.validate_responses || false,
       docs: listsConf.docs !== false,
+      valuesOnly,
     }),
-    ui: createUiRouter({
+    // Med values_only finns ingen sida.
+    ui: valuesOnly ? null : createUiRouter({
       loginRequired,
       authClient: listsConf.auth_client || 'lists',
       title: listsConf.title || 'Värdelistor'

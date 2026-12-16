@@ -306,6 +306,8 @@ Create the tables with sql/lists/schema.sql. sql/lists/tradinventering.sql adds 
 
 		docs - false turns off the documentation page at .../lists/docs. Default true.
 
+		values_only - true turns on only GET .../lists/{id}/values, f.e. on a server reached from outside while the lists are changed on an internal one. The other operations answer 404, the OpenAPI documents only describe the values, and the page /origoserver/listor/ isn't served. No login or AD settings are needed; the database user only needs to read the tables. Default false.
+
 	Example:
 
 		lists: {
