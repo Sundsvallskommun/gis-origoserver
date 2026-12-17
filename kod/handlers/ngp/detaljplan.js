@@ -1,6 +1,5 @@
 var conf = require('../../conf/config');
-const fetch = (...args) =>
-	import('node-fetch').then(({default: fetch}) => fetch(...args));
+const { Readable } = require('stream');
 
 let configOptions = {};
 /**
@@ -121,6 +120,8 @@ async function lmFetch(url, init = {}) {
     const call = () => fetch(url, { ...init, headers: { ...init.headers, 'Authorization': `Bearer ${token}` } });
     let response = await call();
     if (response.status === 401) {
+        // Let go of the first answer before asking again.
+        await response.body?.cancel();
         await createToken();
         response = await call();
     }
@@ -186,14 +187,16 @@ async function getDocument(uuid, res) {
     // Hopefully it's always at this url, otherwise we'll have to do another search and check the assets href.
     const url = new URL(`distribution/geodatakatalog/nedladdning/v1/asset/${uuid}`, configOptions.url_base);
     const response = await lmFetch(url);
+    // fetch gives a web stream; as a Node stream it can be piped to the answer.
+    const body = Readable.fromWeb(response.body);
     await new Promise((resolve, reject) => {
-        response.body.on('error', reject);
+        body.on('error', reject);
         res.on('close', () => {
             // The client went away before the end, stop downloading from LM
-            if (!response.body.readableEnded) response.body.destroy();
+            if (!body.readableEnded) body.destroy();
             resolve();
         });
-        response.body.pipe(res);
+        body.pipe(res);
     });
 }
 

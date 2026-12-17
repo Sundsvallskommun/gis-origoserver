@@ -1,6 +1,4 @@
 var conf = require('../conf/config');
-const fetch = (...args) =>
-	import('node-fetch').then(({default: fetch}) => fetch(...args));
 const { writeFileSync } = require('fs');
 const fs = require('fs');
 var path = require('path');
