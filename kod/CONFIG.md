@@ -180,6 +180,8 @@ Acts as a attachment server for files from Nationella geodataplattformen (NGP). 
 
     	ad_group - the AD group, or a list of groups, whose members may upload and delete. Default auth.ad_group.
 
+    	basic_auth - without AD: a username and password for uploading and deleting, used when require_login isn't true. f.e. { users: { redigerare: process.env.ATTACHMENT_PASSWORD }, realm: 'Bilagor' }. users maps usernames to passwords; set the passwords with environment variables. The server answers 401 with WWW-Authenticate: Basic, so the browser asks for the username and password the first time and then remembers them; Origo needs no changes. As with require_login, the map must be on the same address as origoserver, and allowed_origins applies. A user without a password can't log in. The limit per IP address (uploadLimit) still applies. Use only over https.
+
     	allowed_origins - with require_login: the addresses (Origin) that may upload and delete, e.g. ['https://karta.sundsvall.se']. The session cookie is sent with requests from other sites too, so other origins are refused. Default the same address as the server (Host or X-Forwarded-Host).
 
     	inlineExtensions - the file extensions that open in the browser. Everything else is sent as a download, and all files are sent with nosniff and a sandbox Content-Security-Policy. Default jpg, jpeg, png, gif, webp, bmp. Don't add svg or html, since they can run scripts.

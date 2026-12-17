@@ -46,8 +46,8 @@ const requireWrite = createRequireWrite(configOptions);
 // Only layers that have attachments, and without login a limit per IP address, see limitWrite.js.
 const requireLayer = createLayerCheck(configOptions);
 const limitUploads = createUploadLimiter(configOptions, conf);
-if (configOptions.require_login !== true) {
-  console.warn("attachment: anyone can upload and delete attachments (require_login is not true)"
+if (configOptions.require_login !== true && !configOptions.basic_auth) {
+  console.warn("attachment: anyone can upload and delete attachments (neither require_login nor basic_auth is set)"
     + (allowedLayers(configOptions) ? "" : " in any layer (neither layers nor groups is set)"));
 }
 
