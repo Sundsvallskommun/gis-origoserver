@@ -16,8 +16,9 @@ WORKDIR /OrigoServer
 # den när containern körs.
 COPY ./kod/ ./
 # sqlite3 kompileras här, eftersom den färdiga binären för sqlite3 6 kräver glibc 2.38
-# och bookworm har 2.36.
-RUN npm install --build-from-source=sqlite3
+# och bookworm har 2.36. Inställningen ges till prebuild-install (som bara sqlite3 använder) i
+# dess egen fil och inte till npm, som varnar för okända inställningar.
+RUN echo "buildFromSource=true" > .prebuild-installrc && npm install && rm .prebuild-installrc
 RUN mkdir /db
 ENTRYPOINT npm start
 EXPOSE 3001
