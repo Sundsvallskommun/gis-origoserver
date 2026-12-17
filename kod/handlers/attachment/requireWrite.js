@@ -43,10 +43,16 @@ function isAllowedOrigin(origin, req, allowedOrigins) {
   return originHost === host(req.get('x-forwarded-host') || req.get('host'));
 }
 
-// requireAdGroupMember can be replaced in tests.
-// Compared as hashes of the same length, so that the time doesn't tell how much was right.
-const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest();
-const sameSecret = (given, expected) => crypto.timingSafeEqual(sha256(given), sha256(expected));
+// Compared byte by byte over the expected length whatever was given, so that the time doesn't
+// tell how much was right.
+function sameSecret(given, expected) {
+  const expectedBytes = Buffer.from(expected, 'utf8');
+  const givenBytes = Buffer.from(given, 'utf8');
+  const padded = Buffer.alloc(expectedBytes.length);
+  givenBytes.copy(padded, 0, 0, expectedBytes.length);
+  const same = crypto.timingSafeEqual(padded, expectedBytes);
+  return same && givenBytes.length === expectedBytes.length;
+}
 
 // "Authorization: Basic base64(username:password)" -> { username, password }, or null.
 function basicCredentials(header) {
@@ -79,6 +85,7 @@ function createBasicAuth(basicConf = {}) {
   };
 }
 
+// requireAdGroupMember can be replaced in tests.
 module.exports = function createRequireWrite(attachmentConf = {}, {
   requireAdGroupMember = require('../auth/requireAdGroupMember'),
 } = {}) {

@@ -102,6 +102,8 @@ test('basic_auth: username and password instead of AD', quiet(async () => {
   assert.equal((await run(mw, { origin, authorization: basic('åsa', 'lösen:med kolon') })).status, 'next');
 
   assert.equal((await run(mw, { origin, authorization: basic('redigerare', 'fel') })).status, 401);
+  assert.equal((await run(mw, { origin, authorization: basic('redigerare', 'hemlig') })).status, 401);
+  assert.equal((await run(mw, { origin, authorization: basic('redigerare', 'hemligt2') })).status, 401);
   assert.equal((await run(mw, { origin, authorization: basic('okänd', 'hemligt') })).status, 401);
   assert.equal((await run(mw, { origin, authorization: 'Bearer hemligt' })).status, 401);
   assert.equal((await run(mw, { origin, authorization: 'Basic inte-base64!' })).status, 401);
