@@ -289,7 +289,7 @@ Reports from the map (PUT) are open and sent by e-mail to mail_to. Everything el
 
 		assignee_mail_subject - the subject of that e-mail, followed by the case number. Default 'Ärende tilldelat dig'.
 
-		case_url - a link to the issue in that e-mail. {id} and {caseNumber} are replaced, f.e. 'https://internkarta.example.se/arenden/?id={id}'. Optional.
+		case_url - a link to the issue in that e-mail. {id} and {caseNumber} are replaced, f.e. 'https://internkarta.example.se/arenden/#/arende/{id}'. Optional.
 
 - Lists - value lists, f.e. for searchList in Origo's editor, at /origoserver/api/v1/lists, managed on the page /origoserver/listor/
 

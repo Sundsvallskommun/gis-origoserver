@@ -6,7 +6,7 @@
 //   notify_assignee       - true skickar e-post. Standard false.
 //   assignee_mail_subject - ämnesraden före ärendenumret. Standard 'Ärende tilldelat dig'.
 //   case_url              - länk till ärendet i e-posten, {id} och {caseNumber} byts mot ärendets
-//                           id och ärendenummer, t.ex. 'https://internkarta.example.se/arenden/?id={id}'.
+//                           id och ärendenummer, t.ex. 'https://internkarta.example.se/arenden/#/arende/{id}'.
 //   smtp_host, smtp_port, mail_from - som för e-posten om nya ärenden.
 
 const nodemailer = require('nodemailer');
