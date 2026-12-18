@@ -273,6 +273,24 @@ Create the tables with sql/dialogkarta/schema.sql. The SRID in the schema must b
 		  validate_responses: 'warn'
 		}
 
+- Report issues - reports of errors in the map, at /origoserver/api/v1/report-issues
+
+Reports from the map (PUT) are open and sent by e-mail to mail_to. Everything else (listing, status, priority, category and assigning a case officer) requires login with OpenID Connect through /origoserver/auth by a user in ad_group. The case officers are the members of ad_group, with name and e-mail from AD.
+
+		db_host, db_port, db_database, db_username, db_password - the PostgreSQL database with intern."LANT_report_issues".
+
+		ad_group - the AD group of the case officers. Default auth.ad_group.
+
+		smtp_host, smtp_port - the mail server.
+
+		mail_from, mail_to, msg_subject - sender, receiver and subject of the e-mail about a new report.
+
+		notify_assignee - true sends an e-mail to the case officer when an issue is assigned to them, to their address (mail) in AD. Only sent when the assignee changes, not when the assignment is removed or saved again. If the user isn't in ad_group or has no address in AD, nothing is sent and it is logged. Default false.
+
+		assignee_mail_subject - the subject of that e-mail, followed by the case number. Default 'Ärende tilldelat dig'.
+
+		case_url - a link to the issue in that e-mail. {id} and {caseNumber} are replaced, f.e. 'https://internkarta.example.se/arenden/#/arende/{id}'. Optional.
+
 - Lists - value lists, f.e. for searchList in Origo's editor, at /origoserver/api/v1/lists, managed on the page /origoserver/listor/
 
 Instead of keeping the list of a searchList in the map configuration (`"list": [...]`), the map fetches it from the server with `config.url`, and the list is kept in PostgreSQL and changed on the page. The values are fetched every time the edit form opens, so changes show directly. Example for an attribute:

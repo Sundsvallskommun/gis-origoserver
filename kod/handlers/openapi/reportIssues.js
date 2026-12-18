@@ -36,8 +36,19 @@ function parseId(req, res) {
 // Kör en UPDATE mot ett ärende och svarar med den uppdaterade raden.
 // Den inloggade användaren (req.user, satt av reportIssuesAuth) sätts i transaktionsvariabeln
 // report_issues.user, som triggern på tabellen skriver till modifierad_av (se sql/report-issues).
-async function updateReport(req, res, id, setClause, values) {
-  const sql = `
+// Returnerar { row, previous } när ärendet uppdaterades, annars null. previous har värdena före
+// ändringen för kolumnerna i options.previous, t.ex. ['tilldelad_till'].
+async function updateReport(req, res, id, setClause, values, { previous = [] } = {}) {
+  const PREVIOUS = (column) => `tidigare_${column}`;
+  const sql = previous.length ? `
+    WITH tidigare AS (
+      SELECT ${previous.map((c) => `${c} AS ${PREVIOUS(c)}`).join(', ')}
+      FROM intern."LANT_report_issues" WHERE id = $1 FOR UPDATE)
+    UPDATE intern."LANT_report_issues"
+    SET ${setClause}
+    FROM tidigare
+    WHERE id = $1
+    RETURNING ${COLUMNS}, ${previous.map(PREVIOUS).join(', ')}` : `
     UPDATE intern."LANT_report_issues"
     SET ${setClause}
     WHERE id = $1
@@ -52,17 +63,27 @@ async function updateReport(req, res, id, setClause, values) {
     const result = await client.query(sql, [id, ...values]);
     await client.query('COMMIT');
     if (result.rowCount === 0) {
-      return res.status(404).json({ error: 'Ärendet finns inte' });
+      res.status(404).json({ error: 'Ärendet finns inte' });
+      return null;
     }
-    res.status(200).json(result.rows[0]);
+    const row = { ...result.rows[0] };
+    const before = {};
+    previous.forEach((column) => {
+      before[column] = row[PREVIOUS(column)];
+      delete row[PREVIOUS(column)];
+    });
+    res.status(200).json(row);
+    return { row, previous: before };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('Error executing query:', err);
     // 23514 = check_violation
     if (err.code === '23514') {
-      return res.status(400).json({ error: 'Ogiltiga uppgifter', constraint: err.constraint });
+      res.status(400).json({ error: 'Ogiltiga uppgifter', constraint: err.constraint });
+      return null;
     }
     res.status(500).json({ error: 'Database error' });
+    return null;
   } finally {
     client.release();
   }

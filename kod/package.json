@@ -19,7 +19,8 @@
     "test:excelcreator": "node --test handlers/test/excelcreator.test.js",
     "test:mapstate": "node --test routes/test/mapstate.test.js",
     "test:openapi30": "node --test lib/test/openapi30.test.js",
-    "test:overpass": "node --test lib/test/osmtogeojson.test.js handlers/test/overpass.test.js"
+    "test:overpass": "node --test lib/test/osmtogeojson.test.js handlers/test/overpass.test.js",
+    "test:reportissues": "node --test handlers/openapi/test/*.test.js"
   },
   "dependencies": {
     "@turf/turf": "^7.2.0",
