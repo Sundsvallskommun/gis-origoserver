@@ -167,6 +167,8 @@ Configured services at:
 
       Configure lists in conf/config.js, see CONFIG.md. The lists are kept in PostgreSQL and changed on the page; the map fetches them every time the edit form opens, so changes show directly.
 
+      values_only: true in lists turns on only the values, f.e. on a server reached from outside while the lists are changed on an internal one: the page and the other operations are off, and no login or AD settings are needed.
+
       To use a list in the editor, give the attribute type searchList and point config.url at the list's values. This is set on the layer's attributes, not on the editor control, which only needs the layer among its editableLayers:
 
         { "name": "editor", "options": { "editableLayers": ["tradinventering_punkt"] } }
