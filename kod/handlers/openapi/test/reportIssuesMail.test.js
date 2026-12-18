@@ -100,3 +100,41 @@ test('errors from AD or the mail server are logged, never thrown', quiet(async (
     transport: fakeTransport(), getGroupMembers: async () => { throw new Error('AD timeout'); },
   }), 'failed');
 }));
+
+const { notifyReporter, isValidEmail } = require('../reportIssuesMail');
+
+test('valid e-mail addresses', () => {
+  for (const ok of ['anna@example.se', ' anna.a+karta@sub.example.se ', 'Å.Ö@exempel.se']) {
+    assert.equal(isValidEmail(ok), true, ok);
+  }
+  for (const bad of [undefined, null, '', '   ', 'anna', 'anna@', '@example.se', 'anna@example', 'anna@example.s',
+    'a b@example.se', 'anna@example.se\r\nBcc: x@y.se', 'Anna <anna@example.se>', 'a@b@example.se',
+    'anna@example.se,bo@example.se', `${'a'.repeat(250)}@example.se`]) {
+    assert.equal(isValidEmail(bad), false, JSON.stringify(bad));
+  }
+});
+
+test('the reporter gets a receipt with only fixed text and the case number', quiet(async () => {
+  config.reportIssues.notify_reporter = true;
+  const transport = fakeTransport();
+  assert.equal(await notifyReporter('FA-20261014-K7QM2X', ' cecilia@example.se ', { transport }), 'sent');
+  const mail = transport.sent[0];
+  assert.equal(mail.to, 'cecilia@example.se');
+  assert.equal(mail.from, '"Geodata" <geodata@example.se>');
+  assert.equal(mail.subject, 'Tack för din anmälan (FA-20261014-K7QM2X)');
+  assert.match(mail.text, /ärendenummer FA-20261014-K7QM2X\./);
+  assert.match(mail.html, /ärendenummer FA-20261014-K7QM2X\./);
+}));
+
+test('no receipt without notify_reporter, a valid address or a plain case number', quiet(async () => {
+  const transport = fakeTransport();
+  config.reportIssues.notify_reporter = false;
+  assert.equal(await notifyReporter('K-1', 'c@example.se', { transport }), 'disabled');
+  config.reportIssues.notify_reporter = true;
+  assert.equal(await notifyReporter('K-1', '', { transport }), 'no-email');
+  assert.equal(await notifyReporter('K-1', 'inte en adress', { transport }), 'no-email');
+  assert.equal(await notifyReporter('Köp billigt på http://x', 'c@example.se', { transport }), 'invalid-case-number');
+  assert.equal(await notifyReporter('K-1\r\nBcc: x@y.se', 'c@example.se', { transport }), 'invalid-case-number');
+  assert.equal(transport.sent.length, 0);
+  assert.equal(await notifyReporter('K-1', 'c@example.se', { transport: fakeTransport(new Error('down')) }), 'failed');
+}));

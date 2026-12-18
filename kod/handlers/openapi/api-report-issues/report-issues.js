@@ -2,6 +2,7 @@ const conf = require("../../../conf/config");
 //const url = require('url');
 const nodemailer = require("nodemailer");
 const { pool, COLUMNS, STATUSES, PRIORITIES, orNull } = require("../reportIssues");
+const { notifyReporter } = require("../reportIssuesMail");
 
 // Skickar e-post om ärendet. Svaret till klienten skickas av saveReport.
 function sendReport(name, email, report, maplink, caseNumber) {
@@ -126,6 +127,8 @@ module.exports = {
     // E-post skickas bara för ärenden som faktiskt sparats, så att dubbletter inte ger nya mejl
     if (await saveReport(res, name, email, report, maplink, caseNumber)) {
       sendReport(name, email, report, maplink, caseNumber);
+      // Kvitto till anmälaren om den angett en giltig adress (notify_reporter)
+      notifyReporter(caseNumber, email);
     }
   },
 };

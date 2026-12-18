@@ -1,3 +1,15 @@
+// E-post om ärenden i report-issues.
+//
+// Kvitto till anmälaren när ett ärende har skickats in, med notify_reporter: true i
+// conf.reportIssues, om anmälaren angett en giltig e-postadress. Inskickningen är öppen, så
+// kvittot har bara fast text och ärendenumret: inget av det anmälaren skrivit (namn, problem,
+// kartlänk) kommer med, så att tjänsten inte kan användas för att skicka eget innehåll till
+// godtyckliga adresser. Ärendenumret kommer också från kartan, så kvitto skickas bara när det ser
+// ut som ett ärendenummer (CASE_NUMBER).
+//
+//   notify_reporter       - true skickar kvitto. Standard false.
+//   reporter_mail_subject - ämnesraden före ärendenumret. Standard 'Tack för din anmälan'.
+//
 // E-post till handläggaren när ett ärende i report-issues tilldelas, med notify_assignee: true i
 // conf.reportIssues. Adressen tas från AD (mail) för användaren i handläggargruppen, samma lista som
 // /report-issues/assignees ger. Skickas efter att svaret har gått till klienten; går det inte att
@@ -92,6 +104,65 @@ function createTransport() {
   });
 }
 
+// En vanlig adress, namn@domän.tld, utan blanksteg, radbrytningar eller tecken som har betydelse i
+// en adressrad. Högst 254 tecken.
+function isValidEmail(value) {
+  if (typeof value !== 'string') return false;
+  const email = value.trim();
+  return email.length <= 254
+    && /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:".]+(\.[^\s@<>()[\]\\,;:".]+)*\.[^\s@<>()[\]\\,;:".]{2,}$/.test(email);
+}
+
+// Bokstäver, siffror och -_./, högst 40 tecken.
+const CASE_NUMBER = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
+
+function buildReporterMail(caseNumber, email) {
+  const subjectStart = issuesConf().reporter_mail_subject || 'Tack för din anmälan';
+  const text = [
+    'Hej,',
+    '',
+    `Tack för din anmälan. Den har tagits emot och har ärendenummer ${caseNumber}.`,
+    'Ange ärendenumret om du kontaktar oss om ärendet.',
+    '',
+    'Det här meddelandet går inte att svara på.'
+  ].join('\r\n');
+  const html = '<p>Hej,</p>'
+    + `<p>Tack för din anmälan. Den har tagits emot och har ärendenummer ${escapeHtml(caseNumber)}.<br>`
+    + 'Ange ärendenumret om du kontaktar oss om ärendet.</p>'
+    + '<p>Det här meddelandet går inte att svara på.</p>';
+  return {
+    from: issuesConf().mail_from,
+    to: email.trim(),
+    subject: `${subjectStart} (${caseNumber})`,
+    text,
+    html
+  };
+}
+
+// Kvitto till anmälaren. Kastar aldrig; returnerar 'sent', 'disabled', 'no-email' (ingen eller
+// ogiltig adress), 'invalid-case-number' eller 'failed'.
+async function notifyReporter(caseNumber, email, { transport = null } = {}) {
+  if (issuesConf().notify_reporter !== true) return 'disabled';
+  if (!isValidEmail(email)) {
+    if (typeof email === 'string' && email.trim()) {
+      console.warn(`report-issues: inget kvitto för ärende ${caseNumber}, ogiltig e-postadress`);
+    }
+    return 'no-email';
+  }
+  if (typeof caseNumber !== 'string' || !CASE_NUMBER.test(caseNumber)) {
+    console.warn(`report-issues: inget kvitto, ärendenumret ${JSON.stringify(String(caseNumber).slice(0, 60))} ser inte ut som ett ärendenummer`);
+    return 'invalid-case-number';
+  }
+  try {
+    const info = await (transport || createTransport()).sendMail(buildReporterMail(caseNumber, email));
+    console.log(`report-issues: kvitto för ärende ${caseNumber} skickat till anmälaren`, info && info.messageId);
+    return 'sent';
+  } catch (err) {
+    console.error(`report-issues: kunde inte skicka kvitto för ärende ${caseNumber}:`, err.message || err);
+    return 'failed';
+  }
+}
+
 // row: ärendet efter tilldelningen, assignedBy: den som tilldelade. Kastar aldrig; returnerar vad
 // som hände ('sent', 'disabled', 'not-found', 'no-email' eller 'failed'), för loggen och testerna.
 async function notifyAssignee(row, assignedBy, {
@@ -123,4 +194,4 @@ async function notifyAssignee(row, assignedBy, {
   }
 }
 
-module.exports = { notifyAssignee, buildMail };
+module.exports = { notifyAssignee, buildMail, notifyReporter, isValidEmail };
