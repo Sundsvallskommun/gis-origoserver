@@ -1,7 +1,7 @@
 const conf = require('../../conf/config');
 const fs = require('fs');
 const path = require('path');
-const ActiveDirectory = require('activedirectory2');
+const { Client, AndFilter, EqualityFilter, ExtensibleFilter, NoSuchObjectError } = require('ldapts');
 
 // Members of AD groups, looked up with the AD account in conf.auth (ad_url, ad_base_dn,
 // ad_username, ad_password, ad_ca_file, ad_cache_minutes). Used by requireAdGroupMember and by
@@ -13,6 +13,12 @@ const cacheMs = () => (adConf().ad_cache_minutes || 15) * 60 * 1000;
 
 // userAccountControl flag for a disabled account
 const ACCOUNTDISABLE = 0x2;
+
+// LDAP_MATCHING_RULE_IN_CHAIN: membership through nested groups counts
+const IN_CHAIN = '1.2.840.113556.1.4.1941';
+const USER_ATTRIBUTES = ['sAMAccountName', 'displayName', 'givenName', 'sn', 'mail', 'userAccountControl'];
+const CONNECT_TIMEOUT_MS = 10 * 1000;
+const TIMEOUT_MS = 30 * 1000;
 
 // Per group: { at, users }
 const caches = new Map();
@@ -37,30 +43,54 @@ function isConfigured() {
   return Boolean(url && password);
 }
 
-function fetchGroupMembers(group) {
+// The group's DN. group is the group's name (cn), as in the config, or already a DN.
+async function findGroupDn(client, baseDN, group) {
+  const isDn = /^cn=/i.test(group) && group.includes(',');
+  const { searchEntries } = isDn
+    ? await client.search(group, { scope: 'base', filter: '(objectClass=group)', attributes: ['dn'] })
+      .catch((err) => (err instanceof NoSuchObjectError ? { searchEntries: [] } : Promise.reject(err)))
+    : await client.search(baseDN, {
+      scope: 'sub',
+      filter: new AndFilter({ filters: [
+        new EqualityFilter({ attribute: 'objectClass', value: 'group' }),
+        new EqualityFilter({ attribute: 'cn', value: group }),
+      ] }),
+      attributes: ['dn'],
+    });
+  return searchEntries.length > 0 ? searchEntries[0].dn : null;
+}
+
+async function fetchGroupMembers(group) {
   if (!isConfigured()) {
-    return Promise.reject(new Error('AD-uppslag är inte konfigurerat (ad_url och ad_password i conf.auth)'));
+    throw new Error('AD-uppslag är inte konfigurerat (ad_url och ad_password i conf.auth)');
   }
   const auth = adConf();
-  const ad = new ActiveDirectory({
+  const client = new Client({
     url: auth.ad_url,
-    baseDN: auth.ad_base_dn,
-    username: auth.ad_username,
-    password: auth.ad_password,
     tlsOptions: getTlsOptions(),
-    attributes: {
-      user: ['sAMAccountName', 'displayName', 'givenName', 'sn', 'mail', 'userAccountControl'],
-    },
+    connectTimeout: CONNECT_TIMEOUT_MS,
+    timeout: TIMEOUT_MS,
   });
-
-  return new Promise((resolve, reject) => {
-    // getUsersForGroup includes members of nested groups
-    ad.getUsersForGroup(group, (err, users) => {
-      if (err) return reject(err);
-      if (!users) return reject(new Error(`AD-gruppen ${group} hittades inte`));
-      resolve(users);
+  try {
+    await client.bind(auth.ad_username, auth.ad_password);
+    const groupDn = await findGroupDn(client, auth.ad_base_dn, group);
+    if (!groupDn) throw new Error(`AD-gruppen ${group} hittades inte`);
+    // The matching rule LDAP_MATCHING_RULE_IN_CHAIN makes AD include members of nested groups.
+    // Paged, since AD answers at most 1000 entries per page.
+    const { searchEntries } = await client.search(auth.ad_base_dn, {
+      scope: 'sub',
+      filter: new AndFilter({ filters: [
+        new EqualityFilter({ attribute: 'objectCategory', value: 'person' }),
+        new EqualityFilter({ attribute: 'objectClass', value: 'user' }),
+        new ExtensibleFilter({ matchType: 'memberOf', rule: IN_CHAIN, value: groupDn }),
+      ] }),
+      attributes: USER_ATTRIBUTES,
+      paged: { pageSize: 500 },
     });
-  });
+    return searchEntries;
+  } finally {
+    await client.unbind().catch(() => {});
+  }
 }
 
 function toMember(user) {
