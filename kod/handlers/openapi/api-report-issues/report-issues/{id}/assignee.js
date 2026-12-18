@@ -1,4 +1,5 @@
 const { orNull, parseId, updateReport, idParameter, responses } = require('../../../reportIssues');
+const { notifyAssignee } = require('../../../reportIssuesMail');
 
 module.exports = {
   patch: async function (req, res) {
@@ -14,14 +15,22 @@ module.exports = {
     }
 
     // tilldelad_vid uppdateras bara när handläggaren byts, och nollas när tilldelningen tas bort
-    await updateReport(req, res, id, `
+    const result = await updateReport(req, res, id, `
       tilldelad_till = $2::text,
       tilldelad_vid = CASE
         WHEN $2::text IS NULL THEN NULL
         WHEN tilldelad_till IS DISTINCT FROM $2::text THEN now()
         ELSE tilldelad_vid
       END`,
-      [orNull(assignee)]);
+      [orNull(assignee)],
+      { previous: ['tilldelad_till'] });
+
+    // E-post till handläggaren, bara när tilldelningen byts till någon ny (notify_assignee).
+    // Svaret har redan skickats, så det väntas inte in.
+    if (result && result.row.tilldelad_till
+      && result.row.tilldelad_till !== result.previous.tilldelad_till) {
+      notifyAssignee(result.row, req.user && req.user.username);
+    }
   },
 };
 
