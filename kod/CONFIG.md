@@ -285,6 +285,10 @@ Reports from the map (PUT) are open and sent by e-mail to mail_to. Everything el
 
 		mail_from, mail_to, msg_subject - sender, receiver and subject of the e-mail about a new report.
 
+		notify_reporter - true sends a receipt to the reporter when the report is saved, if they gave a valid e-mail address. Reports are open to anyone, so the receipt only has fixed text and the case number, nothing the reporter wrote, and it is only sent when the case number looks like one (letters, digits and -_./, at most 40 characters, f.e. FA-20261014-K7QM2X). Default false.
+
+		reporter_mail_subject - the subject of the receipt, followed by the case number. Default 'Tack för din anmälan'.
+
 		notify_assignee - true sends an e-mail to the case officer when an issue is assigned to them, to their address (mail) in AD. Only sent when the assignee changes, not when the assignment is removed or saved again. If the user isn't in ad_group or has no address in AD, nothing is sent and it is logged. Default false.
 
 		assignee_mail_subject - the subject of that e-mail, followed by the case number. Default 'Ärende tilldelat dig'.
