@@ -29,10 +29,11 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// type: 'error', 'info' (försvinner efter en stund) eller 'notice' (ser ut som info men ligger kvar)
 function showMessage(text, type = 'error') {
   const box = $('#message');
   box.textContent = text;
-  box.className = `message ${type === 'info' ? 'info' : ''}`;
+  box.className = `message ${type === 'info' || type === 'notice' ? 'info' : ''}`;
   box.hidden = !text;
   if (text && type === 'info') setTimeout(() => { if (box.textContent === text) box.hidden = true; }, 4000);
 }
@@ -101,9 +102,55 @@ function confirmDiscard() {
   return !isDirty() || window.confirm('Listan har ändringar som inte är sparade. Vill du lämna dem?');
 }
 
+// Satt när sidan lämnas för inloggningen och ändringarna är undansparade
+let leavingForLogin = false;
+
 window.addEventListener('beforeunload', (event) => {
-  if (isDirty()) event.preventDefault();
+  if (isDirty() && !leavingForLogin) event.preventDefault();
 });
+
+// Har inloggningen gått ut skickas användaren till inloggningen, ofta mitt i en sparning.
+// Ändringarna sparas då undan i sessionStorage och läggs tillbaka när användaren kommer tillbaka.
+const stashKey = 'listor.draft';
+
+function stashDraft() {
+  if (!isDirty()) return;
+  try {
+    sessionStorage.setItem(stashKey, JSON.stringify({
+      id: state.current.id,
+      version: state.current.version,
+      draft: state.draft
+    }));
+    leavingForLogin = true;
+  } catch {
+    // Får det inte plats frågar webbläsaren som vanligt innan sidan lämnas
+  }
+}
+
+// Lägger tillbaka undansparade ändringar i listan som just visats.
+// Versionen är den ändringarna utgick från, så har någon annan sparat listan under tiden ger Spara 409.
+function restoreDraft() {
+  let stash = null;
+  try {
+    stash = JSON.parse(sessionStorage.getItem(stashKey));
+  } catch {
+    // Ogiltigt innehåll behandlas som saknat
+  }
+  sessionStorage.removeItem(stashKey);
+  if (!stash || !stash.draft || !state.current || stash.id !== state.current.id) return false;
+  state.current = { ...state.current, version: stash.version };
+  state.draft = {
+    name: stash.draft.name,
+    description: stash.draft.description,
+    values: stash.draft.values.map((v) => ({ ...v, key: nextKey++ }))
+  };
+  $('#list-name').value = state.draft.name;
+  $('#list-description').value = state.draft.description;
+  renderHeader();
+  renderValues();
+  updateDirty();
+  return true;
+}
 
 // ---------- Listorna till vänster ----------
 
@@ -566,6 +613,7 @@ function setupEditor() {
 async function start() {
   setupEditor();
   setupDialogs();
+  oidc.onBeforeLogin(stashDraft);
   $('#login').addEventListener('click', () => oidc.login());
   $('#logout').addEventListener('click', () => {
     if (confirmDiscard()) oidc.logout();
@@ -609,6 +657,9 @@ async function start() {
   $('#main').hidden = false;
   const id = decodeURIComponent(window.location.hash.slice(1));
   if (id && state.lists.some((list) => list.id === id)) await selectList(id);
+  if (restoreDraft()) {
+    showMessage('Inloggningen hade gått ut. Dina ändringar som inte var sparade är tillbaka: tryck Spara.', 'notice');
+  }
 }
 
 start();

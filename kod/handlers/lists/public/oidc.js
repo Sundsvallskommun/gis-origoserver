@@ -15,6 +15,7 @@ const freshLogin = 30 * 1000; // 401 direkt efter inloggning ska inte ge en inlo
 
 let auth = null;
 let refreshing;
+let beforeLogin = () => {};
 
 function authUrl(path) {
   return `${auth.url.replace(/\/$/, '')}${path}`;
@@ -107,6 +108,11 @@ export function enabled() {
   return Boolean(auth && auth.url && auth.client);
 }
 
+// Anropas precis innan sidan lämnas för inloggningen, så att sidan kan spara undan det som inte är sparat
+export function onBeforeLogin(fn) {
+  beforeLogin = fn;
+}
+
 // Skickar användaren till inloggningen. Promisen löses aldrig eftersom sidan lämnas.
 // state = "<klientnamn>.<slumpvärde>": origo-server använder klientnamnet för att hitta
 // tillbaka hit och skickar med hela state, som jämförs med det sparade.
@@ -114,6 +120,7 @@ export function login() {
   const state = `${auth.client}.${randomString()}`;
   sessionStorage.removeItem(loggedOutKey);
   sessionStorage.setItem(pendingKey, JSON.stringify({ state, returnTo: window.location.hash }));
+  beforeLogin();
   window.location.assign(`${authUrl('/authorize')}?${new URLSearchParams({ state })}`);
   return new Promise(() => {});
 }
